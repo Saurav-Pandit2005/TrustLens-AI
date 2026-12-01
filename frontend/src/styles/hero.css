@@ -1,0 +1,344 @@
+/* ===== TrustLens AI — Intro + Home Page Visuals (matched to logo cyan/lime palette) ===== */
+
+.frm-home {
+  --bg-base: #050506;
+  --bg-surface: #0e0e10;
+  --bg-surface-raised: #18181b;
+  --border-hairline: #232a32;
+  --border-hairline-strong: #323c47;
+  --text-primary: #e8eaed;
+  --text-secondary: #a7adba;
+  --text-muted: #6b7280;
+  --signal-low: #3ebd7e;
+  --accent-cyan: #22d3ee;
+  --accent-lime: #a3e635;
+  --accent-lime-hover: #bef264;
+  --accent-bg: rgba(34, 211, 238, 0.1);
+  --font-frm-display: "Syne", system-ui, sans-serif;
+  --font-frm-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-frm-mono: "IBM Plex Mono", "SFMono-Regular", monospace;
+  --radius-sm: 3px;
+  --radius-md: 5px;
+
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-frm-body);
+  min-height: 100vh;
+  overflow-x: hidden;
+  position: relative;
+}
+
+.frm-display {
+  font-family: var(--font-frm-display);
+}
+
+.frm-mono {
+  font-family: var(--font-frm-mono);
+}
+
+/* ================================================================== */
+/*  3 INTRO BACKGROUNDS & ANIMATIONS                                   */
+/* ================================================================== */
+.intro-bg-boot {
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 58%, rgba(163, 230, 53, 0.16), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 12% 8%, rgba(34, 211, 238, 0.18), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 92% 92%, rgba(16, 185, 129, 0.16), transparent 70%),
+    linear-gradient(160deg, #06131f 0%, #050a12 55%, #04060a 100%);
+}
+.intro-bg-risk {
+  background:
+    radial-gradient(ellipse 55% 50% at 50% 46%, rgba(239, 68, 68, 0.24), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 88% 98%, rgba(190, 18, 60, 0.28), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 6% 4%, rgba(249, 115, 22, 0.14), transparent 70%),
+    linear-gradient(160deg, #2c0912 0%, #14050b 55%, #09030a 100%);
+}
+.intro-bg-trust {
+  background:
+    radial-gradient(ellipse 55% 50% at 50% 46%, rgba(163, 230, 53, 0.26), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 8% 100%, rgba(34, 211, 238, 0.24), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 95% 5%, rgba(163, 230, 53, 0.16), transparent 70%),
+    linear-gradient(150deg, #062f26 0%, #05221c 50%, #04151a 100%);
+}
+
+.intro-grid {
+  --g: rgba(255, 255, 255, 0.06);
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--g) 1px, transparent 1px),
+    linear-gradient(90deg, var(--g) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 15%, transparent 72%);
+  mask-image: radial-gradient(ellipse at center, #000 15%, transparent 72%);
+}
+.intro-grid.is-red { --g: rgba(248, 113, 113, 0.11); }
+.intro-grid.is-green { --g: rgba(163, 230, 53, 0.11); }
+.intro-grid.is-blue { --g: rgba(34, 211, 238, 0.08); }
+
+.intro-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  animation: intro-float 9s ease-in-out infinite;
+}
+
+.intro-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 70vmin;
+  height: 70vmin;
+  border-radius: 9999px;
+  border: 1px solid var(--ring, rgba(248, 113, 113, 0.5));
+  animation: intro-ring 4.2s ease-out infinite;
+}
+
+.intro-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 18vh;
+  background: linear-gradient(to bottom, transparent, var(--scan, rgba(248, 113, 113, 0.12)), transparent);
+  animation: intro-scan 3.4s linear infinite;
+}
+
+.intro-sweep {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 92vmin;
+  height: 92vmin;
+  border-radius: 9999px;
+  background: conic-gradient(from 0deg, transparent 0deg, rgba(163, 230, 53, 0.28) 70deg, transparent 71deg);
+  animation: intro-sweep 3.6s linear infinite;
+}
+.intro-lens {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  border: 1px solid rgba(34, 211, 238, 0.22);
+}
+.intro-cross-h,
+.intro-cross-v {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: linear-gradient(to right, transparent, rgba(163, 230, 53, 0.28), transparent);
+}
+.intro-cross-h { width: 92vmin; height: 1px; transform: translate(-50%, -50%); }
+.intro-cross-v {
+  width: 1px;
+  height: 92vmin;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(to bottom, transparent, rgba(34, 211, 238, 0.28), transparent);
+}
+
+.intro-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 22vmin rgba(0, 0, 0, 0.6);
+}
+
+.intro-caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.07em;
+  height: 0.86em;
+  margin-left: 0.1em;
+  background: currentColor;
+  vertical-align: -0.04em;
+  animation: intro-blink 0.9s steps(1) infinite;
+}
+
+@keyframes intro-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(30px, -40px, 0) scale(1.1); }
+}
+@keyframes intro-ring {
+  0% { transform: translate(-50%, -50%) scale(0.15); opacity: 0.7; }
+  100% { transform: translate(-50%, -50%) scale(1.7); opacity: 0; }
+}
+@keyframes intro-scan {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(560%); }
+}
+@keyframes intro-sweep {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@keyframes intro-blink { 50% { opacity: 0; } }
+
+/* ================================================================== */
+/*  HOME STAGE — AMBIENT ORBS, SPOTLIGHT CARDS & LOGO-MATCHED BUTTONS */
+/* ================================================================== */
+.frm-orb-cyan {
+  position: absolute;
+  top: -10%;
+  left: -5%;
+  width: 480px;
+  height: 480px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.14) 0%, rgba(34, 211, 238, 0) 70%);
+  animation: frm-orb-a 22s ease-in-out infinite;
+}
+
+.frm-orb-lime {
+  position: absolute;
+  bottom: -15%;
+  right: -5%;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(163, 230, 53, 0.11) 0%, rgba(163, 230, 53, 0) 70%);
+  animation: frm-orb-b 26s ease-in-out infinite;
+}
+
+@keyframes frm-orb-a {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(60px, 40px, 0); }
+}
+
+@keyframes frm-orb-b {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(-50px, 30px, 0); }
+}
+
+/* ---- Spotlight hover card (cyan-lime tint matching logo) ---- */
+.frm-spotlight-card {
+  position: relative;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  transition: transform 0.22s ease, border-color 0.22s ease;
+}
+
+.frm-spotlight-card:hover {
+  border-color: rgba(34, 211, 238, 0.32);
+  transform: translateY(-3px);
+}
+
+.frm-spotlight-layer {
+  pointer-events: none;
+  position: absolute;
+  inset: -1px;
+  border-radius: var(--radius-md);
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  background-color: rgba(34, 211, 238, 0.08);
+  background-image: radial-gradient(rgba(163, 230, 53, 0.48) 1px, transparent 1px);
+  background-size: 6px 6px;
+  -webkit-mask-image: radial-gradient(
+    420px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    #000,
+    transparent 45%
+  );
+  mask-image: radial-gradient(
+    420px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    #000,
+    transparent 45%
+  );
+}
+
+.frm-spotlight-card:hover .frm-spotlight-layer {
+  opacity: 1;
+}
+
+/* ---- Buttons (matched to TrustLens cyan-to-lime logo) ---- */
+.frm-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #22d3ee 0%, #a3e635 100%);
+  color: #05070f;
+  border-radius: var(--radius-sm);
+  padding: 12px 24px;
+  font-size: 15px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  box-shadow: 0 8px 24px -6px rgba(163, 230, 53, 0.3);
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.frm-btn-primary:hover {
+  filter: brightness(1.08);
+  transform: scale(1.03);
+}
+
+.frm-btn-primary:active {
+  transform: scale(0.98);
+}
+
+.frm-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline-strong);
+  border-radius: var(--radius-sm);
+  padding: 12px 24px;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.frm-btn-secondary:hover {
+  border-color: rgba(163, 230, 53, 0.55);
+  background: rgba(163, 230, 53, 0.06);
+  transform: scale(1.03);
+}
+
+.frm-btn-secondary:active {
+  transform: scale(0.98);
+}
+
+.frm-header-btn {
+  font-family: var(--font-frm-mono);
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: none;
+  border: 1px solid var(--border-hairline-strong);
+  border-radius: var(--radius-sm);
+  padding: 7px 14px;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.frm-header-btn:hover {
+  color: #bef264;
+  border-color: rgba(163, 230, 53, 0.5);
+  background: rgba(163, 230, 53, 0.07);
+}
+
+.frm-logo-gradient {
+  background: linear-gradient(90deg, #22d3ee 0%, #34d399 48%, #a3e635 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-orb,
+  .intro-ring,
+  .intro-scan,
+  .intro-sweep,
+  .frm-orb-cyan,
+  .frm-orb-lime {
+    animation: none;
+  }
+  .frm-spotlight-card,
+  .frm-btn-primary,
+  .frm-btn-secondary {
+    transition: none;
+  }
+}

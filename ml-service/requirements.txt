@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+pydantic>=2
+
+# Real model (XGBoost + SHAP). If these fail to install, the service still
+# starts and uses the built-in heuristic scorer automatically.
+numpy
+pandas
+scikit-learn
+joblib
+xgboost
+shap
+numba
