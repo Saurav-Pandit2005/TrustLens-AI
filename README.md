@@ -1,4 +1,4 @@
-# 🔍 TrustLens AI
+# TrustLens AI
 *AI-powered fraud detection, explainable risk scoring and smart transaction monitoring* (MERN + ML)
 
 ```
