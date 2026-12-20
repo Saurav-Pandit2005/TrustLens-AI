@@ -1,4 +1,4 @@
-/* ===== TrustLens AI — Intro + Home Page Visuals (matched to logo cyan/lime palette) ===== */
+/* ===== TrustLens — Intro + Home Page Visuals (matched to logo cyan/lime palette) ===== */
 
 .frm-home {
   --bg-base: #050506;
@@ -41,10 +41,10 @@
 /* ================================================================== */
 .intro-bg-boot {
   background:
-    radial-gradient(ellipse 60% 50% at 50% 58%, rgba(163, 230, 53, 0.16), transparent 70%),
-    radial-gradient(ellipse 45% 40% at 12% 8%, rgba(34, 211, 238, 0.18), transparent 70%),
-    radial-gradient(ellipse 45% 40% at 92% 92%, rgba(16, 185, 129, 0.16), transparent 70%),
-    linear-gradient(160deg, #06131f 0%, #050a12 55%, #04060a 100%);
+    radial-gradient(ellipse 75% 70% at 50% 50%, rgba(34, 211, 238, 0.11), transparent 78%),
+    radial-gradient(ellipse 55% 50% at 15% 15%, rgba(34, 211, 238, 0.1), transparent 72%),
+    radial-gradient(ellipse 55% 50% at 85% 85%, rgba(163, 230, 53, 0.09), transparent 72%),
+    #04080e;
 }
 .intro-bg-risk {
   background:
@@ -172,6 +172,23 @@
   to { transform: translate(-50%, -50%) rotate(360deg); }
 }
 @keyframes intro-blink { 50% { opacity: 0; } }
+
+.intro-boot-mark {
+  animation: intro-mark-breathe 2.8s ease-in-out infinite;
+  filter: drop-shadow(0 0 26px rgba(34, 211, 238, 0.35))
+    drop-shadow(0 0 42px rgba(163, 230, 53, 0.2));
+}
+
+@keyframes intro-mark-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
 
 /* ================================================================== */
 /*  HOME STAGE — AMBIENT ORBS, SPOTLIGHT CARDS & LOGO-MATCHED BUTTONS */
@@ -303,21 +320,55 @@
 }
 
 .frm-header-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 16px;
+  white-space: nowrap; /* "Create account →" must never wrap onto two lines */
   font-family: var(--font-frm-mono);
   font-size: 13px;
-  color: var(--text-secondary);
-  background: none;
-  border: 1px solid var(--border-hairline-strong);
+  font-weight: 500;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(34, 211, 238, 0.4);
   border-radius: var(--radius-sm);
-  padding: 7px 14px;
+  backdrop-filter: blur(6px);
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease,
+    filter 0.15s ease;
 }
 
 .frm-header-btn:hover {
   color: #bef264;
-  border-color: rgba(163, 230, 53, 0.5);
-  background: rgba(163, 230, 53, 0.07);
+  border-color: rgba(163, 230, 53, 0.7);
+  background: rgba(163, 230, 53, 0.1);
+}
+
+/* Main call-to-action in the header: same cyan→lime gradient as the hero button. */
+.frm-header-btn--primary {
+  color: #05070f;
+  font-weight: 700;
+  border-color: transparent;
+  background: linear-gradient(135deg, #22d3ee 0%, #a3e635 100%);
+  box-shadow: 0 6px 20px -6px rgba(163, 230, 53, 0.45);
+}
+
+.frm-header-btn--primary:hover {
+  color: #05070f;
+  border-color: transparent;
+  background: linear-gradient(135deg, #22d3ee 0%, #a3e635 100%);
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 480px) {
+  .frm-header-btn {
+    height: 34px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
 }
 
 .frm-logo-gradient {
@@ -332,6 +383,7 @@
   .intro-ring,
   .intro-scan,
   .intro-sweep,
+  .intro-boot-mark,
   .frm-orb-cyan,
   .frm-orb-lime {
     animation: none;

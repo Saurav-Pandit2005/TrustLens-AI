@@ -5,11 +5,14 @@ import { cn } from "../utils/cn";
 const FULL_SRC = "/trustlens-logo.png"; // 1100 × 335  (shield + wordmark)
 const MARK_SRC = "/trustlens-mark.png"; //  420 × 385  (shield only)
 
-const FULL_HEIGHT = { sm: "h-9", md: "h-12", lg: "h-14 sm:h-16" };
-const MARK_HEIGHT = { sm: "h-8", md: "h-9", lg: "h-14" };
+// Sizes are applied as INLINE styles on purpose: the logo is a large (1100px) bitmap, so if a
+// stylesheet/utility ever fails to load or gets overridden it would show at full size and wreck
+// the layout. Inline style always wins, so the logo can never blow up.
+const FULL_HEIGHT = { sm: "2.25rem", md: "3rem", lg: "clamp(3.5rem, 8vw, 4rem)" };
+const MARK_HEIGHT = { sm: "2rem", md: "2.25rem", lg: "3.5rem" };
 
 /**
- * TrustLens AI logo.
+ * TrustLens logo.
  * size:    "sm" (navbars) | "md" (sidebar, default) | "lg" (auth pages)
  * variant: "full" (shield + wordmark) | "mark" (shield only, for tight spaces)
  */
@@ -20,10 +23,12 @@ export default function Logo({ size = "md", variant = "full", className }) {
       <img
         src={isMark ? MARK_SRC : FULL_SRC}
         alt="TrustLens"
-        className={cn(
-          "block w-auto max-w-full object-contain",
-          (isMark ? MARK_HEIGHT : FULL_HEIGHT)[size] ?? FULL_HEIGHT.md
-        )}
+        className="block object-contain"
+        style={{
+          height: (isMark ? MARK_HEIGHT : FULL_HEIGHT)[size] ?? FULL_HEIGHT.md,
+          width: "auto",
+          maxWidth: "100%",
+        }}
         draggable={false}
       />
     </div>

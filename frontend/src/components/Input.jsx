@@ -1,7 +1,8 @@
+import { useId } from "react";
 import { cn } from "../utils/cn";
 
 const baseField =
-  "w-full rounded-2xl border border-white/[0.08] bg-[#141a24] px-4 text-sm text-slate-100 placeholder:text-slate-500 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-lime-400/40 focus:border-lime-400/60 disabled:opacity-50";
+  "w-full rounded-[3px] border border-[#232a32] bg-[#14161b]/90 px-4 text-sm text-slate-100 placeholder:text-slate-500 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-cyan-400/25 focus:border-cyan-400/65 disabled:opacity-50";
 
 export default function Input({
   label,
@@ -14,11 +15,12 @@ export default function Input({
   id,
   ...props
 }) {
-  const inputId = id || props.name;
+  const autoId = useId();
+  const inputId = id || props.name || autoId;
   return (
     <div className={cn("space-y-1.5 mt-2", containerClassName)}>
       {label && (
-        <label htmlFor={inputId} className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+        <label htmlFor={inputId} className="block font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-slate-400">
           {label}
         </label>
       )}
@@ -52,11 +54,12 @@ export default function Input({
 }
 
 export function Select({ label, error, hint, children, className, containerClassName, id, ...props }) {
-  const selectId = id || props.name;
+  const autoId = useId();
+  const selectId = id || props.name || autoId;
   return (
     <div className={cn("space-y-1.5", containerClassName)}>
       {label && (
-        <label htmlFor={selectId} className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+        <label htmlFor={selectId} className="block font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-slate-400">
           {label}
         </label>
       )}
@@ -94,7 +97,7 @@ export function Checkbox({ label, className, ...props }) {
       <input
         type="checkbox"
         className={cn(
-          "h-4.5 w-4.5 shrink-0 cursor-pointer appearance-none rounded-md border border-slate-600 bg-transparent transition-all",
+          "h-4.5 w-4.5 shrink-0 cursor-pointer appearance-none rounded-[3px] border border-slate-600 bg-transparent transition-all",
           "checked:border-lime-400 checked:bg-lime-400 checked:bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 fill=%22none%22 stroke=%22%2305070f%22 stroke-width=%223%22 viewBox=%220 0 24 24%22><path d=%22M20 6L9 17l-5-5%22/></svg>')] checked:bg-center checked:bg-no-repeat",
           "focus:outline-none focus:ring-2 focus:ring-lime-400/40",
           isTopAligned && "mt-0.5"

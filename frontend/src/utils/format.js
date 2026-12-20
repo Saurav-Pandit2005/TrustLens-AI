@@ -14,6 +14,19 @@ export const formatCurrency = (value, currency = "INR") => {
   }).format(num);
 };
 
+/** Compact currency for tight KPI/telemetry tiles; falls back to full formatting below 1 Cr. */
+export const formatCompactCurrency = (value, currency = "INR") => {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "—";
+  const abs = Math.abs(num);
+  if (abs < 1e7) return formatCurrency(num, currency);
+  const sign = num < 0 ? "-" : "";
+  const sym = !currency || currency === "INR" ? "₹" : `${currency} `;
+  if (abs >= 1e12) return `${sign}${sym}${(abs / 1e12).toFixed(2)}T`;
+  if (abs >= 1e9) return `${sign}${sym}${(abs / 1e9).toFixed(2)}B`;
+  return `${sign}${sym}${(abs / 1e7).toFixed(2)} Cr`;
+};
+
 export const formatNumber = (value) => {
   const num = Number(value);
   return Number.isFinite(num) ? num.toLocaleString("en-IN") : "—";
@@ -33,15 +46,16 @@ export const formatDateTime = (value) => {
 };
 
 /**
- * Risk band boundaries — must mirror the backend / database definition
- * (0-39 Low, 40-69 Medium, 70+ High).
+ * Risk band boundaries — mirror the ML service (hybrid_scoring.py):
+ * 0-29 Low, 30-59 Medium, 60-79 High, 80-100 Critical (shown as "High" in badges).
  * Only used as a display fallback when the backend omits risk_level.
  */
+export const RISK_BANDS = { medium: 30, high: 60, critical: 80 };
 export const riskLevelFromScore = (score) => {
   const n = Number(score);
   if (!Number.isFinite(n)) return "Low";
-  if (n >= 70) return "High";
-  if (n >= 40) return "Medium";
+  if (n >= RISK_BANDS.high) return "High";
+  if (n >= RISK_BANDS.medium) return "Medium";
   return "Low";
 };
 

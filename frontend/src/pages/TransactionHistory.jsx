@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Filter, RotateCcw, Search, X } from "lucide-react";
 import ChartCard from "../components/ChartCard";
+import { SpotlightLayer } from "../components/PointerField";
 import TransactionTable from "../components/TransactionTable";
 import RiskBadge from "../components/RiskBadge";
 import { RiskBar } from "../components/RiskScore";
@@ -53,7 +54,7 @@ export default function TransactionHistory() {
 
   /**
    * GET /api/v1/transactions — filtering, sorting and pagination are performed
-   * by the backend against PostgreSQL. Nothing is filtered from a local array.
+   * by the backend against MongoDB. Nothing is filtered from a local array.
    */
   const { data, error, loading, refetch } = useApi(
     ({ signal }) =>
@@ -77,7 +78,15 @@ export default function TransactionHistory() {
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  // Deep-link from the Dashboard "View" button.
+  // Deep-link from the Dashboard "View" button or Navbar quick search.
+  useEffect(() => {
+    if (typeof state?.query === "string") {
+      setQuery(state.query);
+      setDebouncedQuery(state.query);
+      setPage(1);
+    }
+  }, [state?.query]);
+
   useEffect(() => {
     if (state?.focusId && rows.length) {
       const found = rows.find((t) => t.id === state.focusId);
@@ -97,7 +106,7 @@ export default function TransactionHistory() {
   return (
     <div className="flex flex-col gap-5">
       {/* Filters */}
-      <section className="glass-card p-4 lg:p-5">
+      <section className="glass-card tl-static-panel p-4 lg:p-5">
         <div className="mb-4 flex items-center gap-2">
           <Filter className="h-4 w-4 text-lime-400" />
           <h3 className="text-sm font-semibold text-white">Search &amp; Filters</h3>
@@ -287,6 +296,11 @@ function DetailDrawer({ transaction: t, onClose }) {
 
         <div className="mt-5 flex flex-wrap items-center gap-2">
           {t.status && <RiskBadge value={toStatusLabel(t.status)} type="status" size="md" />}
+          {t.blocked && (
+            <span className="rounded-[3px] border border-rose-500/40 bg-rose-500/15 px-2.5 py-1.5 font-mono text-xs font-bold text-rose-300">
+              AUTO-BLOCKED
+            </span>
+          )}
           {t.riskLevel && <RiskBadge value={toRiskLevelLabel(t.riskLevel)} size="md" />}
         </div>
 

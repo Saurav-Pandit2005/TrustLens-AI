@@ -1,21 +1,21 @@
 /**
  * ---------------------------------------------------------------------------
- * TrustLens AI — REAL backend API service
+ * TrustLens — REAL backend API service
  * ---------------------------------------------------------------------------
- * Every function here performs a genuine HTTP request against the FastAPI
+ * Every function here performs a genuine HTTP request against the Express
  * backend. There is NO mock data, NO local fraud scoring, NO setTimeout fake
  * latency and NO fallback payload. If the backend fails, an ApiError is thrown
  * and the UI renders an error state.
  *
  * Architecture:
- *     React  →  FastAPI  →  Service / ML model (XGBoost + SHAP)  →  PostgreSQL
+ *     React  →  Express  →  ML service (XGBoost + SHAP)  →  MongoDB
  *
  * Endpoint paths live in src/config/api.js.
  * ---------------------------------------------------------------------------
  */
 
 import { ENDPOINTS } from "../config/api";
-import { get, post, patch, ApiError, ERROR_KIND } from "./httpClient";
+import { get, post, patch, del, ApiError, ERROR_KIND } from "./httpClient";
 import { riskLevelFromScore, toRiskLevelLabel, toPercent } from "../utils/format";
 
 export { ApiError, ERROR_KIND };
@@ -37,7 +37,7 @@ export async function getHealth({ signal } = {}) {
  * Map the Transaction Check form onto the request body the backend expects.
  *
  * ⚠ THIS IS THE ONE PLACE TO EDIT if your Pydantic request schema uses
- *   different field names. Keys are snake_case to match FastAPI convention.
+ *   different field names. Keys are snake_case.
  */
 export function buildAnalyzePayload(form) {
   const num = (v) => (v === "" || v === null || v === undefined ? null : Number(v));
@@ -65,6 +65,9 @@ export function buildAnalyzePayload(form) {
     new_recipient: Boolean(form.newRecipient),
     transaction_frequency: num(form.transactionCount) ?? 0,
     is_new_device: Boolean(form.newDevice ?? form.isNewDevice),
+    ...(timestamp ? { transaction_time: timestamp } : {}),
+    ...(num(form.accountBalance) !== null ? { account_balance: num(form.accountBalance) } : {}),
+    card_present: Boolean(form.cardPresent),
   };
 }
 
@@ -115,7 +118,8 @@ function normalizeAttribution(raw) {
       const text =
         pick(item, "description", "explanation", "reason", "text", "detail") ?? null;
       const detail = pick(item, "observed_value", "observed", "detail_value", "raw_value");
-      return { label: String(label), impact, text, detail, severity: pick(item, "severity") };
+      const direction = pick(item, "direction") === "decreases_risk" ? "down" : "up";
+      return { label: String(label), impact, text, detail, direction, severity: pick(item, "severity") };
     }).filter(Boolean);
   } else if (typeof raw === "object") {
     entries = Object.entries(raw).map(([label, value]) => ({
@@ -123,6 +127,7 @@ function normalizeAttribution(raw) {
       impact: Number(value) || 0,
       text: null,
       detail: null,
+      direction: Number(value) < 0 ? "down" : "up",
     }));
   }
 
@@ -184,7 +189,9 @@ export function normalizeAnalysisResponse(raw, requestForm = {}) {
       "riskIndicators",
       "factors",
       "top_features",
-      "feature_importance"
+      "feature_importance",
+      "risk_factors",
+      "riskFactors"
     )
   );
 
@@ -200,6 +207,7 @@ export function normalizeAnalysisResponse(raw, requestForm = {}) {
               text: String(pick(r, "description", "text", "explanation", "reason") ?? ""),
               detail: pick(r, "detail", "observed_value", "value") ?? null,
               impact: Number(pick(r, "impact", "contribution", "shap_value") ?? 0),
+              direction: pick(r, "direction") === "decreases_risk" ? "down" : "up",
             }
         )
     : attribution
@@ -210,12 +218,24 @@ export function normalizeAnalysisResponse(raw, requestForm = {}) {
           text: f.text ?? `${humanize(f.label)} contributed to the model's risk assessment.`,
           detail: f.detail ?? null,
           impact: Math.round(Math.abs(f.impact) * 100) / 100,
+          direction: f.direction,
         }));
 
-  const warningsRaw = pick(src, "warnings", "warning_indicators", "alerts");
+  // Business-rule hits (HIGH_AMOUNT, NEW_DEVICE …) are the warning indicators.
+  const rulesRaw = pick(src, "triggered_rules", "triggeredRules");
+  const triggeredRules = Array.isArray(rulesRaw)
+    ? rulesRaw.map((r) => ({
+        rule: String(pick(r, "rule", "name") ?? "RULE"),
+        impact: Number(pick(r, "impact") ?? 0),
+        reason: String(pick(r, "reason", "description") ?? ""),
+      }))
+    : [];
+  const warningsRaw = pick(src, "warnings", "warning_indicators");
   const warnings = Array.isArray(warningsRaw)
     ? warningsRaw.map((w) => (typeof w === "string" ? w : pick(w, "message", "text", "description") ?? String(w)))
-    : [];
+    : triggeredRules.map((r) => r.reason || r.rule);
+
+  const alertsRaw = src.alerts && typeof src.alerts === "object" && !Array.isArray(src.alerts) ? src.alerts : null;
 
   const explanationText = pick(src, "explanation", "explanation_summary", "summary_text");
 
@@ -236,11 +256,15 @@ export function normalizeAnalysisResponse(raw, requestForm = {}) {
     inferenceMs: pick(src, "inference_time_ms", "inferenceTimeMs", "latency_ms", "processing_time_ms") ?? null,
     evaluatedAt:
       pick(src, "predicted_at", "evaluated_at", "analyzed_at", "created_at", "timestamp") ?? null,
+    autoBlocked: Boolean(pick(src, "auto_blocked", "autoBlocked")),
+    triggeredRules,
+    alertInfo: alertsRaw ? { raised: Boolean(alertsRaw.raised), channels: alertsRaw.channels ?? [] } : null,
     explanationText: typeof explanationText === "string" ? explanationText : null,
     reasons,
     factors: attribution.map((f) => ({
       label: humanize(f.label),
       impact: Math.round(Math.abs(f.impact) * 100) / 100,
+      direction: f.direction,
     })),
     warnings,
     /** Values the user submitted — echoed back for the summary panel. */
@@ -252,7 +276,7 @@ export function normalizeAnalysisResponse(raw, requestForm = {}) {
 
 /**
  * POST /api/v1/transactions/analyze
- * Sends the real transaction to FastAPI → ML model → SHAP → PostgreSQL,
+ * Sends the real transaction to Express → ML model → SHAP → MongoDB,
  * and returns the real result.
  */
 export async function analyzeTransaction(form, { signal } = {}) {
@@ -271,7 +295,8 @@ export function normalizeTransaction(row) {
   const riskScore = pick(row, "risk_score", "riskScore");
   return {
     id: pick(row, "transaction_id", "reference", "transactionId", "id"),
-    date: pick(row, "transaction_date", "timestamp", "created_at", "date", "analyzed_at"),
+    date: pick(row, "occurred_at", "transaction_date", "timestamp", "created_at", "date", "analyzed_at"),
+    blocked: Boolean(row.auto_blocked),
     amount: Number(pick(row, "amount") ?? 0),
     currency: pick(row, "currency") ?? "INR",
     type: pick(row, "transaction_type", "type"),
@@ -356,7 +381,9 @@ export function normalizeSummary(payload) {
     fraudPercentage: n("fraud_percentage", "fraud_rate", "fraudPercentage"),
     highRiskTransactions: n("high_risk_transactions", "highRiskTransactions"),
     criticalRiskTransactions: n("critical_risk_transactions"),
-    blockedAmount: n("blocked_amount", "fraud_amount", "blockedAmount"),
+    blockedAmount: n("blocked_amount", "blockedAmount"),
+    flaggedAmount: n("flagged_amount", "fraud_amount"),
+    blockedTransactions: n("blocked_transactions"),
     totalAmount: n("total_amount", "totalAmount"),
     detectionAccuracy: n("detection_accuracy", "accuracy"),
     avgResponseMs: n("avg_response_ms", "avg_inference_ms", "average_latency_ms"),
@@ -400,16 +427,17 @@ export async function getRiskAnalysis({ signal } = {}) {
 }
 
 /** GET /api/v1/alerts — navbar alert feed. */
-export async function getAlerts({ signal } = {}) {
-  const payload = await get(ENDPOINTS.alerts, { signal });
+export async function getAlerts({ signal, background = false } = {}) {
+  const payload = await get(ENDPOINTS.alerts, { signal, background });
   const { items } = unwrapList(payload);
-  return items.map((a) => ({
+  const list = items.map((a) => ({
     id: pick(a, "id", "alert_id") ?? crypto.randomUUID(),
     title: pick(a, "title", "message", "action") ?? "Alert",
     detail: pick(a, "detail", "description", "details") ?? "",
     level: toRiskLevelLabel(pick(a, "level", "severity", "risk_level")) ?? "Medium",
     time: pick(a, "created_at", "time", "timestamp") ?? null,
   }));
+  return Object.assign(list, { muted: Boolean(payload?.muted), reason: payload?.reason ?? null });
 }
 
 /* ========================================================================== */
@@ -425,36 +453,90 @@ export function normalizeUser(payload) {
   if (!name && !email) return null;
   return {
     id: pick(src, "id", "user_id") ?? null,
-    name: name ?? email,
+    name: name || email,
     email: email ?? null,
-    role: pick(src, "job_title", "role", "title") ?? null,
-    team: pick(src, "team", "department") ?? null,
+    /** Job title shown in the UI. (The backend `role` is a permission level, not a title.) */
+    role: pick(src, "job_title") || null,
+    accountRole: pick(src, "role") ?? "user",
+    team: pick(src, "team", "department") || null,
+    phone: pick(src, "phone") || "",
+    avatar: pick(src, "avatar") ?? null,
     joined: pick(src, "created_at", "joined_at") ?? null,
+    settings: src.settings && typeof src.settings === "object" ? { ...src.settings } : null,
   };
 }
 
+const PUBLIC = { auth: false };
+
+/** Returns { token, user } — or { requiresOtp, challengeToken, … } when two-factor is on. */
 export async function login(credentials, { signal } = {}) {
   const payload = await post(
     ENDPOINTS.login,
     { email: credentials.email, password: credentials.password },
-    { signal }
+    { signal, ...PUBLIC }
   );
+  if (payload?.requires_otp) {
+    return {
+      requiresOtp: true,
+      challengeToken: payload.challenge_token,
+      emailHint: payload.email_hint,
+      expiresInMinutes: payload.expires_in_minutes,
+      delivery: payload.delivery,
+      devCode: payload.dev_code ?? null,
+    };
+  }
   return {
     token: pick(payload, "access_token", "token", "accessToken") ?? null,
     user: normalizeUser(payload),
   };
+}
+
+export async function verifyOtp({ challengeToken, code }, { signal } = {}) {
+  const payload = await post(ENDPOINTS.verifyOtp, { challenge_token: challengeToken, code }, { signal, ...PUBLIC });
+  return { token: pick(payload, "access_token", "token") ?? null, user: normalizeUser(payload) };
+}
+
+export async function resendOtp(challengeToken, { signal } = {}) {
+  const p = await post(ENDPOINTS.resendOtp, { challenge_token: challengeToken }, { signal, ...PUBLIC });
+  return { delivery: p.delivery, emailHint: p.email_hint, devCode: p.dev_code ?? null };
 }
 
 export async function register(data, { signal } = {}) {
   const payload = await post(
     ENDPOINTS.register,
     { full_name: data.fullName, email: data.email, password: data.password },
-    { signal }
+    { signal, ...PUBLIC }
   );
   return {
     token: pick(payload, "access_token", "token", "accessToken") ?? null,
     user: normalizeUser(payload),
   };
+}
+
+export async function forgotPassword(email, { signal } = {}) {
+  const p = await post(ENDPOINTS.forgotPassword, { email }, { signal, ...PUBLIC });
+  return { message: p.message, delivery: p.delivery, expiresInMinutes: p.expires_in_minutes, devLink: p.dev_reset_link ?? null };
+}
+
+export async function resetPassword({ email, token, password }, { signal } = {}) {
+  return post(ENDPOINTS.resetPassword, { email, token, password }, { signal, ...PUBLIC });
+}
+
+export async function changePassword({ currentPassword, newPassword }, { signal } = {}) {
+  return post(ENDPOINTS.changePassword, { current_password: currentPassword, new_password: newPassword }, { signal });
+}
+
+export async function updateProfile(patchBody, { signal } = {}) {
+  return normalizeUser(await patch(ENDPOINTS.profile, patchBody, { signal }));
+}
+
+export async function logoutRequest() {
+  // Best effort: the local session is cleared either way.
+  try {
+    await post(ENDPOINTS.logout, {}, { timeout: 4000 });
+  } catch {
+    /* ignore */
+  }
 }
 
 export async function getCurrentUser({ signal, token } = {}) {
@@ -473,6 +555,15 @@ export async function updateAuthSettings(settings, { signal } = {}) {
   return patch(ENDPOINTS.settings, settings, { signal });
 }
 
+export async function getSessions({ signal } = {}) {
+  const p = await get(ENDPOINTS.sessions, { signal });
+  return Array.isArray(p) ? p : (p?.items ?? []);
+}
+
+export const revokeSession = (id) => del(ENDPOINTS.sessionById(id));
+export const revokeOtherSessions = () => del(ENDPOINTS.sessions);
+export const sendTestNotification = (channel) => post(ENDPOINTS.testNotification, { channel });
+
 export default {
   getHealth,
   analyzeTransaction,
@@ -484,7 +575,14 @@ export default {
   getRiskAnalysis,
   getAlerts,
   login,
+  verifyOtp,
+  resendOtp,
   register,
+  forgotPassword,
+  resetPassword,
+  changePassword,
+  updateProfile,
+  getSessions,
   getCurrentUser,
   getAuthSettings,
   updateAuthSettings,

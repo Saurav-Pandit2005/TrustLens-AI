@@ -82,6 +82,7 @@ def health():
         "status": "healthy",
         "service": "trustlens-ml-service",
         "model": "heuristic-fallback" if ml_service.using_fallback else "xgboost",
+        **ml_service.model_info(),
     }
 
 
@@ -98,14 +99,19 @@ def analyze(transaction: TransactionIn):
     except Exception as exc:  # surface a clear 500 to the Node backend
         raise HTTPException(status_code=500, detail=f"Analysis failed: {exc}")
 
+    # SHAP values are log-odds, which mean nothing to an analyst. Express each factor as its
+    # share (%) of the total attribution so the UI can rank and colour them consistently.
+    raw_explanations = ml_result.get("explanations", [])
+    total_impact = sum(abs(float(e["impact_points"])) for e in raw_explanations) or 1.0
+
     risk_factors = [
         {
             "feature": e["feature"],
-            "impact": e["impact_points"],
+            "impact": round(abs(float(e["impact_points"])) / total_impact * 100, 1),
             "direction": e["direction"],
             "explanation": e["explanation"],
         }
-        for e in ml_result.get("explanations", [])
+        for e in raw_explanations
     ]
 
     return {

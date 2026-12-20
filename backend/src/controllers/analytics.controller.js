@@ -6,6 +6,10 @@ const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const r4 = (n) => Math.round((Number(n) || 0) * 10000) / 10000;
 const one = (cond) => ({ $cond: [cond, 1, 0] });
 
+// Risk bands are defined by the ML service (Low <30, Medium 30-59, High 60-79, Critical 80+).
+// Count by the level it assigned instead of re-deriving thresholds here.
+const HIGH_LEVELS = ["High", "Critical"];
+
 /** GET /analytics/summary - Dashboard KPI cards (current user's data). */
 export const summary = asyncHandler(async (req, res) => {
   const [s] = await Transaction.aggregate([
@@ -19,11 +23,13 @@ export const summary = asyncHandler(async (req, res) => {
         avgRisk: { $avg: "$risk_score" },
         avgProbability: { $avg: "$confidence" },
         totalAmount: { $sum: "$amount" },
-        blockedAmount: {
+        flaggedAmount: {
           $sum: { $cond: [{ $in: ["$verdict", FRAUD_VERDICTS] }, "$amount", 0] },
         },
-        highRisk: { $sum: one({ $gte: ["$risk_score", 70] }) },
-        critical: { $sum: one({ $gte: ["$risk_score", 90] }) },
+        blockedAmount: { $sum: { $cond: ["$auto_blocked", "$amount", 0] } },
+        blockedCount: { $sum: one("$auto_blocked") },
+        highRisk: { $sum: one({ $in: ["$risk_level", HIGH_LEVELS] }) },
+        critical: { $sum: one({ $eq: ["$risk_level", "Critical"] }) },
       },
     },
   ]);
@@ -44,7 +50,9 @@ export const summary = asyncHandler(async (req, res) => {
     high_risk_transactions: t.highRisk ?? 0,
     critical_risk_transactions: t.critical ?? 0,
     total_amount: t.totalAmount ?? 0,
+    flagged_amount: t.flaggedAmount ?? 0,
     blocked_amount: t.blockedAmount ?? 0,
+    blocked_transactions: t.blockedCount ?? 0,
   });
 });
 
@@ -54,7 +62,12 @@ const fraudCount = { $sum: "$_fraud" };
 export const analytics = asyncHandler(async (req, res) => {
   const [f] = await Transaction.aggregate([
     { $match: { user: req.user._id } },
-    { $addFields: { _fraud: one({ $in: ["$verdict", FRAUD_VERDICTS] }) } },
+    {
+      $addFields: {
+        _fraud: one({ $in: ["$verdict", FRAUD_VERDICTS] }),
+        _when: { $ifNull: ["$occurred_at", "$created_at"] },
+      },
+    },
     {
       $facet: {
         totals: [
@@ -64,7 +77,7 @@ export const analytics = asyncHandler(async (req, res) => {
               total: { $sum: 1 },
               fraud: fraudCount,
               avgRisk: { $avg: "$risk_score" },
-              highRisk: { $sum: one({ $gte: ["$risk_score", 70] }) },
+              highRisk: { $sum: one({ $in: ["$risk_level", HIGH_LEVELS] }) },
             },
           },
         ],
@@ -76,7 +89,7 @@ export const analytics = asyncHandler(async (req, res) => {
         activity: [
           {
             $group: {
-              _id: { $dateToString: { format: "%Y-%m-%d", date: "$created_at" } },
+              _id: { $dateToString: { format: "%Y-%m-%d", date: "$_when" } },
               transactions: { $sum: 1 },
               flagged: fraudCount,
             },
@@ -86,7 +99,7 @@ export const analytics = asyncHandler(async (req, res) => {
         trend: [
           {
             $group: {
-              _id: { $dateToString: { format: "%Y-%m", date: "$created_at" } },
+              _id: { $dateToString: { format: "%Y-%m", date: "$_when" } },
               volume: { $sum: 1 },
               fraud: fraudCount,
             },
@@ -96,7 +109,7 @@ export const analytics = asyncHandler(async (req, res) => {
         hourly: [
           {
             $group: {
-              _id: { $hour: "$created_at" },
+              _id: { $hour: "$_when" },
               avgRisk: { $avg: "$risk_score" },
               volume: { $sum: 1 },
             },

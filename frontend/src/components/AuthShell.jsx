@@ -52,7 +52,7 @@ export default function AuthShell({ children, variant = "login" }) {
         <div className="auth-dots pointer-events-none absolute inset-0" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#05070f]/80 via-transparent to-[#05070f]/40" />
 
-        <Link to="/" className="relative z-10 w-fit" aria-label="TrustLens AI home">
+        <Link to="/" className="relative z-10 w-fit" aria-label="TrustLens home">
           <Logo />
         </Link>
 
@@ -126,7 +126,7 @@ export default function AuthShell({ children, variant = "login" }) {
       {/* ================= RIGHT: FORM ================= */}
       <main className="auth-form-bg relative flex min-h-screen flex-col px-5 py-6 sm:px-10">
         <div className="mx-auto flex w-full max-w-[460px] items-center justify-between">
-          <Link to="/" className="lg:hidden" aria-label="TrustLens AI home">
+          <Link to="/" className="lg:hidden" aria-label="TrustLens home">
             <Logo size="sm" />
           </Link>
           <Link

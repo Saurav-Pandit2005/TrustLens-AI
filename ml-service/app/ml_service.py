@@ -33,6 +33,17 @@ class MLService:
         self.initialized = True
         return True
 
+    def model_info(self) -> dict:
+        """Version / metrics of the loaded model (None values when running the fallback scorer)."""
+        meta = {}
+        if not self.using_fallback and self.predictor is not None:
+            meta = getattr(self.predictor.loader, "metadata", None) or {}
+        return {
+            "model_version": meta.get("model_version"),
+            "roc_auc": (meta.get("metrics") or {}).get("roc_auc"),
+            "trained_at": meta.get("training_date"),
+        }
+
     def predict(self, transaction: dict) -> dict:
         """Analyze a transaction using the trained ML model."""
         if not self.initialized:

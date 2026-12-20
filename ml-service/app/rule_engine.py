@@ -89,11 +89,15 @@ class RuleEngine:
     def _check_new_device(self, data: dict) -> bool:
         return data.get("is_new_device", False)
 
+    @staticmethod
+    def _symbol(data: dict) -> str:
+        return {"INR": "₹", "USD": "$", "EUR": "€", "GBP": "£"}.get(str(data.get("currency", "INR")).upper(), "₹")
+
     def _get_reason(self, rule_name: str, data: dict) -> str:
         reasons = {
             "HIGH_AMOUNT": (
-                f"Transaction amount ${data.get('amount', 0):,.0f} "
-                f"exceeds ${self.config['high_amount_threshold']:,.0f} threshold"
+                f"Transaction amount {self._symbol(data)}{data.get('amount', 0):,.0f} "
+                f"exceeds {self._symbol(data)}{self.config['high_amount_threshold']:,.0f} threshold"
             ),
             "NEW_RECIPIENT": "Transaction sent to a newly added recipient",
             "INTERNATIONAL_TRANSFER": "Cross-border transaction without prior travel history",

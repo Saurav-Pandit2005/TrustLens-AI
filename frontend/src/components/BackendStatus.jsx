@@ -58,8 +58,12 @@ export default function BackendStatus({ className, intervalMs = 30000, compact =
       <div
         title={detail ?? undefined}
         className={cn(
-          "inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs font-medium",
-          online ? "text-slate-300" : checking ? "text-slate-500" : "border-rose-500/30 text-rose-300",
+          "inline-flex h-[34px] items-center gap-2 rounded-[3px] border bg-[#050506]/60 px-3 font-mono text-xs font-medium tracking-[0.02em] transition-colors",
+          online
+            ? "border-[#232a32] text-slate-200 hover:border-lime-400/50 hover:bg-lime-400/[0.07]"
+            : checking
+              ? "border-[#232a32] text-slate-500"
+              : "border-rose-500/40 bg-rose-500/[0.06] text-rose-300",
           className
         )}
       >

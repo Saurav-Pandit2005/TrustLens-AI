@@ -7,8 +7,8 @@ import { cn } from "../utils/cn";
 const PRESETS = {
   [ERROR_KIND.NETWORK]: {
     icon: PlugZap,
-    title: "Unable to connect to TrustLens AI backend",
-    hint: `No response from ${API_BASE_URL}. Start the API with: python -m uvicorn app.main:app --reload`,
+    title: "Unable to connect to TrustLens backend",
+    hint: `No response from ${API_BASE_URL}. Start it with: cd backend && npm run dev (and the ML service on port 8000)`,
   },
   [ERROR_KIND.TIMEOUT]: {
     icon: Timer,
@@ -23,22 +23,22 @@ const PRESETS = {
   [ERROR_KIND.NOT_FOUND]: {
     icon: ShieldOff,
     title: "This endpoint is not available on the backend",
-    hint: "The API route returned 404. Implement it in FastAPI, or update the path in src/config/api.js.",
+    hint: "The API route returned 404. Check the route in backend/src/routes/index.js or the path in src/config/api.js.",
   },
   [ERROR_KIND.AUTH]: {
     icon: ShieldOff,
     title: "Not authorised",
-    hint: "The backend rejected these credentials or the session has expired.",
+    hint: "The server rejected this request or your session has ended. Sign in again.",
   },
   [ERROR_KIND.SERVER]: {
     icon: ServerCrash,
     title: "The backend reported an error",
-    hint: "This is usually a database or ML service failure. Check the uvicorn console output.",
+    hint: "This is usually a database or ML service failure. Check the backend (npm run dev) and ML service (uvicorn) terminals.",
   },
   [ERROR_KIND.PARSE]: {
     icon: AlertTriangle,
     title: "Unexpected response from the backend",
-    hint: "The response did not match the expected schema. Check the endpoint's Pydantic response model.",
+    hint: "The response did not match the expected schema. Check the endpoint's response shape in the backend controller.",
   },
 };
 

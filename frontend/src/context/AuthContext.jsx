@@ -1,115 +1,133 @@
 /**
  * ---------------------------------------------------------------------------
- * TrustLens AI — authentication context (real backend)
+ * TrustLens — authentication context (real backend)
  * ---------------------------------------------------------------------------
- * No mock user, no hardcoded profile. The session holds only what the backend
- * returned (or, when the backend has no auth route yet, only the email the user
- * actually typed — never an invented name/role/team).
+ * The session is exactly what the backend returned: JWT + profile + settings.
+ * There is no offline/"health-verified" fallback — if the backend can't
+ * authenticate you, you are not signed in.
  *
- * Flow:
- *   1. try POST /api/v1/auth/login
- *   2. if that route does not exist (404/405), fall back to verifying the
- *      backend is genuinely reachable via GET /api/v1/health and open a local
- *      session. This is a REAL connectivity check, not fake data — if the
- *      backend is down, login fails with an error.
+ * Sign-in has two shapes:
+ *   • normal         login()      → session opened
+ *   • two-factor on  login()      → { requiresOtp, … }, then verifyOtp() opens the session
+ *
+ * If the server ends the session (expired, revoked from another device, idle
+ * time-out) every API call gets a 401 and httpClient fires UNAUTHORIZED_EVENT;
+ * we then sign out locally and remember why, so the login page can say so.
  * ---------------------------------------------------------------------------
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as api from "../services/fraudApi";
-import { ERROR_KIND } from "../services/httpClient";
+import { UNAUTHORIZED_EVENT } from "../services/httpClient";
 
 const AuthContext = createContext(null);
 const STORAGE_KEY = "trustlens.session";
-
-/** Build a session object from an email only — no fabricated attributes. */
-function sessionFromEmail(email, fullName) {
-  return {
-    id: null,
-    name: fullName || email.split("@")[0].replace(/[._-]+/g, " "),
-    email,
-    role: null,
-    team: null,
-    token: null,
-    authMode: "health-verified",
-  };
-}
+export const LOGOUT_REASON_KEY = "trustlens.logoutReason";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [booting, setBooting] = useState(true);
 
+  const persist = useCallback((next) => {
+    setUser(next);
+    try {
+      if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      else localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      /* storage full / blocked: keep the in-memory session */
+    }
+  }, []);
+
+  const clearSession = useCallback(
+    (reason) => {
+      if (reason) {
+        try {
+          sessionStorage.setItem(LOGOUT_REASON_KEY, reason);
+        } catch {
+          /* ignore */
+        }
+      }
+      persist(null);
+    },
+    [persist]
+  );
+
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) setUser(JSON.parse(raw));
+      const saved = raw ? JSON.parse(raw) : null;
+      // Sessions saved by the old "health-verified" mode have no token and are not valid logins.
+      if (saved?.token) setUser(saved);
+      else if (raw) localStorage.removeItem(STORAGE_KEY);
     } catch {
       localStorage.removeItem(STORAGE_KEY);
     }
     setBooting(false);
   }, []);
 
-  const persist = useCallback((next) => {
-    setUser(next);
-    if (next) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    else localStorage.removeItem(STORAGE_KEY);
-  }, []);
+  // Server says this session is over.
+  useEffect(() => {
+    const onUnauthorized = (e) => {
+      if (!localStorage.getItem(STORAGE_KEY)) return;
+      clearSession(e.detail?.message || "Your session has ended. Please sign in again.");
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, [clearSession]);
+
+  const open = useCallback(
+    ({ token, user: backendUser }) => {
+      if (!token || !backendUser) throw new Error("The server did not return a valid session.");
+      const next = { ...backendUser, token };
+      persist(next);
+      return next;
+    },
+    [persist]
+  );
 
   const login = useCallback(
     async ({ email, password }) => {
-      try {
-        const { token, user: backendUser } = await api.login({ email, password });
-        const next = { ...(backendUser ?? sessionFromEmail(email)), token, authMode: "backend" };
-        persist(next);
-        return next;
-      } catch (err) {
-        // Auth route not implemented on the backend yet → verify the backend is
-        // actually running before granting access. Any other error propagates.
-        if (err?.kind === ERROR_KIND.NOT_FOUND) {
-          await api.getHealth(); // throws if the backend is unreachable
-          const next = sessionFromEmail(email);
-          persist(next);
-          return next;
-        }
-        throw err;
-      }
+      const result = await api.login({ email, password });
+      if (result.requiresOtp) return result; // caller shows the code screen
+      return open(result);
     },
-    [persist]
+    [open]
+  );
+
+  const verifyOtp = useCallback(
+    async ({ challengeToken, code }) => open(await api.verifyOtp({ challengeToken, code })),
+    [open]
   );
 
   const signup = useCallback(
-    async ({ fullName, email, password }) => {
-      try {
-        const { token, user: backendUser } = await api.register({ fullName, email, password });
-        const next = {
-          ...(backendUser ?? sessionFromEmail(email, fullName)),
-          token,
-          authMode: "backend",
-        };
-        persist(next);
-        return next;
-      } catch (err) {
-        if (err?.kind === ERROR_KIND.NOT_FOUND) {
-          await api.getHealth();
-          const next = sessionFromEmail(email, fullName);
-          persist(next);
-          return next;
-        }
-        throw err;
-      }
-    },
-    [persist]
+    async ({ fullName, email, password }) => open(await api.register({ fullName, email, password })),
+    [open]
   );
 
-  const logout = useCallback(() => persist(null), [persist]);
+  const logout = useCallback(() => {
+    api.logoutRequest(); // revoke the session server-side (best effort)
+    persist(null);
+  }, [persist]);
 
+  /** Merge fields into the signed-in user (profile edits, settings, avatar) and persist. */
   const updateProfile = useCallback(
-    (patch) => persist({ ...(user ?? {}), ...patch }),
-    [persist, user]
+    (patch) => {
+      setUser((current) => {
+        if (!current) return current;
+        const next = { ...current, ...patch };
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+    },
+    []
   );
 
   const value = useMemo(
-    () => ({ user, booting, isAuthenticated: Boolean(user), login, signup, logout, updateProfile }),
-    [user, booting, login, signup, logout, updateProfile]
+    () => ({ user, booting, isAuthenticated: Boolean(user?.token), login, verifyOtp, signup, logout, updateProfile, clearSession }),
+    [user, booting, login, verifyOtp, signup, logout, updateProfile, clearSession]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

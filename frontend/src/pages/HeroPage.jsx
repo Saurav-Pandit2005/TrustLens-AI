@@ -25,9 +25,6 @@ import "../styles/hero.css";
 /*   2) "TrustLens finds it…"                         (cyan + lime)    */
 /*   3) Home / landing stage                                           */
 /* ------------------------------------------------------------------ */
-const RING_R = 108;
-const RING_CIRC = 2 * Math.PI * RING_R;
-
 const BOOT_MESSAGES = [
   [0, "Booting secure environment"],
   [25, "Loading ML risk models"],
@@ -425,58 +422,198 @@ function TextMetricCard({ label, display }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  TrustLens AI Real Features                                         */
+/*  Boot Pixel-Warp Background (diagonal pixel streaks + center orb)   */
+/* ------------------------------------------------------------------ */
+function BootPixelWarpCanvas({ reduceMotion }) {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return undefined;
+
+    const ANGLE = -0.44; // ~ -25deg upward-right diagonal streak angle
+    const COS = Math.cos(ANGLE);
+    const SIN = Math.sin(ANGLE);
+
+    let w = 0;
+    let h = 0;
+    let dpr = 1;
+    let rafId = 0;
+    let streaks = [];
+
+    const PALETTE = [
+      "0, 240, 255",   // electric cyan
+      "34, 211, 238",  // TrustLens cyan
+      "103, 232, 249", // bright ice cyan
+      "215, 232, 255", // crisp icy white
+      "163, 230, 53",  // subtle lime highlight
+    ];
+
+    const buildParticles = (width, height) => {
+      const count = Math.min(750, Math.max(380, Math.round((width * height) / 2000)));
+      streaks = Array.from({ length: count }, (_, i) => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        len: 10 + Math.random() * 24,
+        speed: 1.8 + Math.random() * 3.4,
+        thickness: Math.random() < 0.65 ? 1.4 : 2.1,
+        alpha: 0.28 + Math.random() * 0.58,
+        rgb: PALETTE[i % 10 === 0 ? 4 : i % 4],
+      }));
+    };
+
+    const resize = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      buildParticles(w, h);
+    };
+
+    const drawFrame = (animate) => {
+      ctx.clearRect(0, 0, w, h);
+
+      for (const s of streaks) {
+        if (animate) {
+          s.x += COS * s.speed;
+          s.y += SIN * s.speed;
+          if (s.x > w + 40) s.x -= w + 80;
+          if (s.x < -40) s.x += w + 80;
+          if (s.y < -40) s.y += h + 80;
+          if (s.y > h + 40) s.y -= h + 80;
+        }
+
+        const x2 = s.x - COS * s.len;
+        const y2 = s.y - SIN * s.len;
+        const grad = ctx.createLinearGradient(x2, y2, s.x, s.y);
+        grad.addColorStop(0, `rgba(${s.rgb}, 0)`);
+        grad.addColorStop(1, `rgba(${s.rgb}, ${s.alpha.toFixed(3)})`);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = s.thickness;
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(s.x, s.y);
+        ctx.stroke();
+      }
+    };
+
+    resize();
+    if (reduceMotion) {
+      drawFrame(false);
+    } else {
+      const loop = () => {
+        drawFrame(true);
+        rafId = requestAnimationFrame(loop);
+      };
+      loop();
+    }
+
+    window.addEventListener("resize", resize);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+    };
+  }, [reduceMotion]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+    />
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  TrustLens Real Features (with Bento layout metadata)               */
 /* ------------------------------------------------------------------ */
 const FEATURES = [
   {
+    code: "01",
+    tag: "SCORING ENGINE",
+    span: "lg:col-span-7",
+    wide: true,
+    chips: ["70% XGBoost", "30% Policy Rules"],
     icon: Layers,
     title: "Hybrid ML + rule scoring",
     description:
       "Combines a 70% XGBoost fraud probability score with 30% deterministic business rules — balancing learned patterns with transparent policy checks.",
   },
   {
+    code: "02",
+    tag: "EXPLAINABILITY",
+    span: "lg:col-span-5",
     icon: Eye,
     title: "SHAP-backed explanations",
     description:
       "Every prediction surfaces per-feature SHAP risk factors so analysts can see exactly why a transaction was marked Safe, Suspicious, or Fraud.",
   },
   {
+    code: "03",
+    tag: "VERDICTS",
+    span: "lg:col-span-4",
     icon: Gauge,
     title: "Real-time risk verdicts",
     description:
       "Score individual transactions instantaneously on a 0–100 scale with calibrated Low, Medium, High, and Critical risk bands and recommended actions.",
   },
   {
+    code: "04",
+    tag: "POLICY GUARD",
+    span: "lg:col-span-4",
     icon: ShieldCheck,
     title: "5 deterministic policy rules",
     description:
       "Automatically flags high-value transfers, newly added recipients, cross-border activity, velocity spikes, and unrecognized devices.",
   },
   {
+    code: "05",
+    tag: "ALERTING",
+    span: "lg:col-span-4",
     icon: Bell,
     title: "Live risk alert drawer",
     description:
       "High- and medium-severity findings appear in the console alert feed with timestamps and one-click drill-down to the full record.",
   },
   {
+    code: "06",
+    tag: "AUDIT LOGS",
+    span: "lg:col-span-5",
     icon: History,
     title: "Transaction history & audit",
     description:
       "Search, filter, and audit past evaluations stored in MongoDB with complete rule triggers, model version, and confidence metadata.",
   },
   {
+    code: "07",
+    tag: "TELEMETRY",
+    span: "lg:col-span-7",
+    wide: true,
+    chips: ["Fraud Rate", "Score Bands", "Volume Trends"],
     icon: BarChart3,
     title: "Risk analytics & trends",
     description:
       "Inspect fraud rates, score distributions, and verdict breakdowns across your monitored volume in one interactive analytics workspace.",
   },
   {
+    code: "08",
+    tag: "AVAILABILITY",
+    span: "lg:col-span-6",
     icon: Cpu,
     title: "Resilient FastAPI ML service",
     description:
       "Stateless Python ML engine with automatic heuristic fallback scoring — keeping transaction checks online even without model artifacts.",
   },
   {
+    code: "09",
+    tag: "ACCESS CONTROL",
+    span: "lg:col-span-6",
     icon: Lock,
     title: "Isolated analyst accounts",
     description:
@@ -528,7 +665,6 @@ export default function HeroPage() {
 
     const ctx = gsap.context(() => {
       const countEl = $("[data-count]");
-      const ringEl = $("[data-ring]");
       const barEl = $("[data-bar]");
       const statusEl = $("[data-status]");
       const riskEl = $("[data-type-risk]");
@@ -546,7 +682,6 @@ export default function HeroPage() {
         if (!rootEl.isConnected) return;
         const n = Math.round(count.v);
         if (countEl) countEl.textContent = String(n);
-        if (ringEl) ringEl.style.strokeDashoffset = String(RING_CIRC * (1 - count.v / 100));
         if (barEl) barEl.style.width = `${count.v}%`;
         const msg = [...BOOT_MESSAGES].reverse().find(([t]) => n >= t)[1];
         if (statusEl && statusEl.textContent !== msg) statusEl.textContent = msg;
@@ -651,7 +786,7 @@ export default function HeroPage() {
         <button
           type="button"
           onClick={skipIntro}
-          className="i-skip frm-mono fixed bottom-6 right-5 z-[60] cursor-pointer rounded-full border border-[#22d3ee]/30 bg-[#07131a]/80 px-4 py-2 text-[11px] tracking-[0.22em] text-[#e8eaed]/80 backdrop-blur transition-colors hover:border-[#a3e635]/60 hover:text-[#bef264] sm:right-8"
+          className="i-skip frm-mono fixed bottom-16 right-5 z-[60] cursor-pointer rounded-[3px] border border-[#323c47] bg-[#050506]/70 px-4 py-2 text-[12px] tracking-[0.14em] text-[#a7adba] backdrop-blur transition-colors hover:border-[#a3e635]/60 hover:bg-[#a3e635]/10 hover:text-[#bef264] sm:bottom-6 sm:right-8"
         >
           SKIP INTRO →
         </button>
@@ -660,71 +795,39 @@ export default function HeroPage() {
       {/* ============ STAGE 0 - BOOT COUNTER ============ */}
       {!introDone && (
         <div className="i-page0 intro-bg-boot fixed inset-0 z-[50] flex items-center justify-center overflow-hidden">
-          <div className="intro-grid is-blue" />
-          <div className="intro-orb left-[6%] top-[10%] h-72 w-72 bg-cyan-400/20" />
-          <div
-            className="intro-orb bottom-[6%] right-[8%] h-80 w-80 bg-lime-400/15"
-            style={{ animationDelay: "-4s" }}
-          />
-          <div className="intro-vignette" />
+          <BootPixelWarpCanvas reduceMotion={reduceMotion} />
 
           <div className="frm-mono absolute left-5 top-5 flex items-center gap-2 text-[11px] tracking-[0.25em] text-slate-300/80 sm:left-8 sm:top-7">
             <span className="h-2 w-2 animate-pulse rounded-full bg-[#a3e635]" />
-            TRUSTLENS AI
+            TRUSTLENS
           </div>
           <div className="frm-mono absolute right-5 top-5 text-[11px] tracking-[0.25em] text-slate-400/70 sm:right-8 sm:top-7">
             SECURE SESSION · v2.0
           </div>
 
-          <div className="relative z-10 flex flex-col items-center">
-            <div className="relative h-60 w-60 sm:h-72 sm:w-72">
-              <div className="absolute -inset-4 animate-[spin_24s_linear_infinite] rounded-full border border-dashed border-cyan-400/25" />
-              <svg viewBox="0 0 240 240" className="absolute inset-0 h-full w-full -rotate-90">
-                <defs>
-                  <linearGradient id="trustlens-ring" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#22d3ee" />
-                    <stop offset="100%" stopColor="#a3e635" />
-                  </linearGradient>
-                </defs>
-                <circle
-                  cx="120"
-                  cy="120"
-                  r={RING_R}
-                  fill="none"
-                  stroke="rgba(255,255,255,0.08)"
-                  strokeWidth="4"
-                />
-                <circle
-                  data-ring
-                  cx="120"
-                  cy="120"
-                  r={RING_R}
-                  fill="none"
-                  stroke="url(#trustlens-ring)"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  style={{
-                    strokeDasharray: RING_CIRC,
-                    strokeDashoffset: RING_CIRC,
-                    filter: "drop-shadow(0 0 8px rgba(34,211,238,0.65))",
-                  }}
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <div className="frm-display flex items-start font-bold leading-none tabular-nums text-white">
-                  <span data-count className="text-6xl sm:text-7xl">
-                    0
-                  </span>
-                  <span className="mt-1 text-xl text-[#a3e635] sm:text-2xl">%</span>
-                </div>
-                <span className="frm-mono mt-3 text-[10px] tracking-[0.32em] text-slate-400">
-                  LOADING
-                </span>
-              </div>
+          {/* Center TrustLens shield mark (clean, no border/circle) */}
+          <div className="pointer-events-none relative z-10 flex items-center justify-center">
+            <div className="absolute h-36 w-36 rounded-full bg-[radial-gradient(circle,rgba(34,211,238,0.18)_0%,rgba(163,230,53,0.1)_45%,transparent_72%)] blur-xl sm:h-44 sm:w-44" />
+            <img
+              src="/trustlens-mark.png"
+              alt="TrustLens"
+              draggable={false}
+              className="intro-boot-mark relative h-20 w-auto select-none object-contain sm:h-24"
+              style={{ height: "clamp(5rem, 8vw, 6rem)", width: "auto" }}
+            />
+          </div>
+
+          {/* Centered percentage + status directly above bottom progress line */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex flex-col items-center gap-1.5 px-4 text-center">
+            <div className="frm-display flex items-baseline gap-0.5 font-bold leading-none tabular-nums text-white">
+              <span data-count className="text-2xl sm:text-3xl">
+                0
+              </span>
+              <span className="text-sm text-[#a3e635] sm:text-base">%</span>
             </div>
             <p
               data-status
-              className="frm-mono mt-10 h-5 text-xs uppercase tracking-[0.25em] text-cyan-300/80"
+              className="frm-mono m-0 text-[10px] uppercase tracking-[0.25em] text-cyan-300/80 sm:text-xs"
             >
               Booting secure environment
             </p>
@@ -836,7 +939,7 @@ export default function HeroPage() {
           <button
             type="button"
             onClick={() => navigate(isAuthenticated ? "/dashboard" : "/signup")}
-            className="frm-header-btn"
+            className="frm-header-btn frm-header-btn--primary"
           >
             {isAuthenticated ? "Open console →" : "Create account →"}
           </button>
@@ -910,37 +1013,76 @@ export default function HeroPage() {
           </h2>
           <p className="mx-auto max-w-[500px] text-sm text-[#a7adba]">
             Built as a working full-stack system — every capability below runs
-            live in the TrustLens AI console.
+            live in the TrustLens console.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map(({ icon: Icon, title, description }, idx) => (
-            <SpotlightCard key={title} className="h-full p-6">
-              <div className="flex h-full flex-col">
-                <div className="mb-4 flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-[#22d3ee]/20 bg-[#091c24]">
-                  <Icon
-                    size={18}
-                    className={idx % 2 === 0 ? "text-[#22d3ee]" : "text-[#a3e635]"}
-                    aria-hidden="true"
-                  />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
+          {FEATURES.map(({ code, tag, span, wide, chips, icon: Icon, title, description }, idx) => {
+            const isCyan = idx % 2 === 0;
+            return (
+              <SpotlightCard
+                key={title}
+                className={`h-full p-6 ${span} ${
+                  wide
+                    ? isCyan
+                      ? "border-l-2 border-l-[#22d3ee]/60"
+                      : "border-l-2 border-l-[#a3e635]/60"
+                    : ""
+                }`}
+              >
+                <div
+                  className={`flex h-full flex-col justify-between gap-4 ${
+                    wide ? "md:flex-row md:items-center md:gap-6" : ""
+                  }`}
+                >
+                  <div className="flex-1">
+                    <div className="mb-3.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-[#22d3ee]/20 bg-[#091c24]">
+                          <Icon
+                            size={18}
+                            className={isCyan ? "text-[#22d3ee]" : "text-[#a3e635]"}
+                            aria-hidden="true"
+                          />
+                        </div>
+                        <span className="frm-mono text-[10px] tracking-[0.14em] text-[#6b7280]">
+                          {code} // {tag}
+                        </span>
+                      </div>
+                    </div>
+
+                    <h3 className="frm-display m-0 mb-2 text-[17px] font-semibold text-[#e8eaed]">
+                      {title}
+                    </h3>
+                    <p className="m-0 text-[13px] leading-[1.6] text-[#a7adba]">
+                      {description}
+                    </p>
+                  </div>
+
+                  {chips && (
+                    <div className="flex shrink-0 flex-wrap gap-2 md:max-w-[165px] md:flex-col md:items-end">
+                      {chips.map((chip) => (
+                        <span
+                          key={chip}
+                          className="frm-mono rounded-[3px] border border-[#232a32] bg-[#14181f] px-2.5 py-1 text-[11px] text-[#a7adba]"
+                        >
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <h3 className="frm-display m-0 mb-2 text-base font-semibold text-[#e8eaed]">
-                  {title}
-                </h3>
-                <p className="m-0 text-[13px] leading-[1.6] text-[#a7adba]">
-                  {description}
-                </p>
-              </div>
-            </SpotlightCard>
-          ))}
+              </SpotlightCard>
+            );
+          })}
         </div>
       </section>
 
       {/* ================= BOTTOM CTA ================= */}
       <section className="relative z-10 mx-auto max-w-[640px] px-6 pb-24 text-center">
         <h2 className="frm-display m-0 mb-3 text-[26px] font-semibold text-[#e8eaed]">
-          See <span className="frm-logo-gradient">TrustLens AI</span> score a
+          See <span className="frm-logo-gradient">TrustLens</span> score a
           live transaction
         </h2>
         <p className="m-0 mb-7 text-sm text-[#a7adba]">
@@ -960,7 +1102,7 @@ export default function HeroPage() {
       {/* ================= FOOTER ================= */}
       <footer className="relative z-10 mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 border-t border-[#232a32] px-6 py-6 text-xs text-[#6b7280] sm:px-8">
         <span>
-          TrustLens AI — Real-time Fraud Detection &amp; Explainable Risk Console
+          TrustLens — Real-time Fraud Detection &amp; Explainable Risk Console
         </span>
         <div className="flex items-center gap-4">
           <button

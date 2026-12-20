@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
+import { env } from "../config/env.js";
 import { Transaction } from "../models/Transaction.js";
 import { analyzeTransaction as callMl } from "../services/mlClient.js";
+import { notifyTransaction } from "../services/notify.js";
 import { ApiError, asyncHandler } from "../utils/ApiError.js";
 
 /* ---------------------------- validation ---------------------------- */
@@ -18,6 +20,14 @@ function validateAnalyzeBody(b = {}) {
     errors.push("transaction_frequency must be a whole number, 0 or more");
   for (const k of ["international_transfer", "new_recipient", "is_new_device"]) {
     if (typeof b[k] !== "boolean") errors.push(`${k} must be true or false`);
+  }
+  if (b.account_balance != null && (!isNum(b.account_balance) || b.account_balance < 0))
+    errors.push("account_balance must be 0 or more");
+  if (b.card_present != null && typeof b.card_present !== "boolean") errors.push("card_present must be true or false");
+  if (b.transaction_time != null) {
+    const t = new Date(b.transaction_time);
+    if (Number.isNaN(t.getTime())) errors.push("transaction_time is not a valid date");
+    else if (t.getTime() > Date.now() + 864e5) errors.push("transaction_time cannot be in the future");
   }
   if (errors.length) throw new ApiError(422, errors.join("; "));
 }
@@ -51,17 +61,30 @@ export const analyze = asyncHandler(async (req, res) => {
   }
 
   // 1) Python ML service: model + rules + hybrid score
+  const t0 = performance.now();
   const result = await callMl(payload);
+  const inferenceMs = Math.round(performance.now() - t0);
 
-  // 2) Persist in MongoDB (evaluation embedded)
+  // 2) The user's "Auto-block" control: block automatically at/above the threshold.
+  const autoBlocked = Boolean(req.user.settings?.auto_block) && result.risk_score >= env.autoBlockThreshold;
+  const recommendedAction = autoBlocked
+    ? `Automatically blocked (risk ${result.risk_score} ≥ ${env.autoBlockThreshold}). Keep on hold until a manual review clears it.`
+    : result.recommended_action;
+
+  // 3) Persist in MongoDB (evaluation embedded)
   const doc = await Transaction.create({
     ...payload,
     user: req.user._id,
+    account_balance: body.account_balance ?? undefined,
+    card_present: Boolean(body.card_present),
+    occurred_at: body.transaction_time ? new Date(body.transaction_time) : new Date(),
     risk_score: result.risk_score,
     risk_level: result.risk_level,
     verdict: result.verdict,
     confidence: result.confidence,
-    recommended_action: result.recommended_action,
+    recommended_action: recommendedAction,
+    auto_blocked: autoBlocked,
+    blocked_at: autoBlocked ? new Date() : undefined,
     evaluation: {
       model_version: result.model_version,
       ml_risk_score: result.ml_risk_score,
@@ -71,7 +94,10 @@ export const analyze = asyncHandler(async (req, res) => {
     },
   });
 
-  // 3) Respond in the shape FraudResult.jsx already consumes
+  // 4) Alerts (in-app feed is derived from the row; email goes out in the background)
+  const alerts = notifyTransaction(req.user, doc);
+
+  // 5) Respond in the shape FraudResult.jsx consumes
   res.status(201).json({
     id: String(doc._id),
     transaction_id: doc.transaction_id,
@@ -79,11 +105,17 @@ export const analyze = asyncHandler(async (req, res) => {
     risk_level: result.risk_level,
     verdict: result.verdict,
     confidence: result.confidence,
-    recommended_action: result.recommended_action,
+    recommended_action: recommendedAction,
+    auto_blocked: autoBlocked,
     risk_factors: result.risk_factors,
     triggered_rules: result.triggered_rules,
+    ml_risk_score: result.ml_risk_score,
+    rule_score: result.rule_score,
     model_version: result.model_version,
     evaluated_at: result.evaluated_at,
+    occurred_at: doc.occurred_at.toISOString(),
+    inference_time_ms: inferenceMs,
+    alerts,
   });
 });
 
@@ -101,12 +133,12 @@ const STATUS_MAP = {
 };
 
 const SORTS = {
-  date_desc: { created_at: -1 },
-  date_asc: { created_at: 1 },
-  risk_desc: { risk_score: -1, created_at: -1 },
-  risk_asc: { risk_score: 1, created_at: -1 },
-  amount_desc: { amount: -1, created_at: -1 },
-  amount_asc: { amount: 1, created_at: -1 },
+  date_desc: { occurred_at: -1, created_at: -1 },
+  date_asc: { occurred_at: 1, created_at: 1 },
+  risk_desc: { risk_score: -1, occurred_at: -1 },
+  risk_asc: { risk_score: 1, occurred_at: -1 },
+  amount_desc: { amount: -1, occurred_at: -1 },
+  amount_asc: { amount: 1, occurred_at: -1 },
 };
 
 const toDate = (v) => {
@@ -128,8 +160,9 @@ export const list = asyncHandler(async (req, res) => {
     filter.$or = [{ transaction_id: rx }, { merchant_name: rx }, { merchant_category: rx }, { location: rx }];
   }
   if (q.status) {
-    const values = STATUS_MAP[String(q.status).toUpperCase()];
-    if (values) filter.verdict = { $in: values };
+    const key = String(q.status).toUpperCase();
+    if (key === "BLOCKED") filter.auto_blocked = true;
+    else if (STATUS_MAP[key]) filter.verdict = { $in: STATUS_MAP[key] };
   }
   if (q.risk_level) {
     const lvl = String(q.risk_level).toUpperCase();
@@ -137,7 +170,7 @@ export const list = asyncHandler(async (req, res) => {
   }
   const from = q.date_from && toDate(q.date_from);
   const to = q.date_to && toDate(q.date_to);
-  if (from || to) filter.created_at = { ...(from && { $gte: from }), ...(to && { $lte: to }) };
+  if (from || to) filter.occurred_at = { ...(from && { $gte: from }), ...(to && { $lte: to }) };
 
   if (q.min_amount !== undefined || q.max_amount !== undefined) {
     filter.amount = {};
@@ -176,5 +209,17 @@ export const getOne = asyncHandler(async (req, res) => {
 
   const doc = await Transaction.findOne(filter);
   if (!doc) throw new ApiError(404, "Transaction not found");
-  res.json(doc.toJSON());
+
+  // Lift the embedded evaluation to the top level so the UI can read it like an /analyze response.
+  const json = doc.toJSON();
+  const ev = json.evaluation ?? {};
+  res.json({
+    ...json,
+    risk_factors: ev.risk_factors ?? [],
+    triggered_rules: ev.triggered_rules ?? [],
+    model_version: ev.model_version ?? null,
+    ml_risk_score: ev.ml_risk_score ?? null,
+    rule_score: ev.rule_score ?? null,
+    evaluated_at: json.created_at ?? null,
+  });
 });

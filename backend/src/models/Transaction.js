@@ -37,12 +37,21 @@ const transactionSchema = new mongoose.Schema(
     new_recipient: { type: Boolean, default: false },
     transaction_frequency: Number,
     is_new_device: { type: Boolean, default: false },
+    account_balance: Number,
+    card_present: { type: Boolean, default: false },
+
+    /** When the transaction happened (form date/time). Falls back to the analysis time. */
+    occurred_at: { type: Date, default: Date.now },
 
     risk_score: { type: Number, required: true },
     risk_level: { type: String, required: true }, // Low | Medium | High | Critical
     verdict: { type: String, required: true }, // Safe | Suspicious | Fraud
     confidence: { type: Number, required: true }, // ML fraud probability 0..1
     recommended_action: String,
+
+    /** True when the user's "Auto-block" control was ON and the score reached the threshold. */
+    auto_blocked: { type: Boolean, default: false },
+    blocked_at: Date,
 
     evaluation: evaluationSchema,
   },
@@ -63,5 +72,6 @@ const transactionSchema = new mongoose.Schema(
 // A user cannot submit the same transaction_id twice; different users may.
 transactionSchema.index({ user: 1, transaction_id: 1 }, { unique: true });
 transactionSchema.index({ user: 1, created_at: -1 });
+transactionSchema.index({ user: 1, occurred_at: -1 });
 
 export const Transaction = mongoose.model("Transaction", transactionSchema);

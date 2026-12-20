@@ -7,6 +7,8 @@ import DashboardLayout from "./layouts/DashboardLayout";
 
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import Dashboard from "./pages/Dashboard";
 import TransactionCheck from "./pages/TransactionCheck";
 import FraudResult from "./pages/FraudResult";
@@ -14,17 +16,23 @@ import TransactionHistory from "./pages/TransactionHistory";
 import Analytics from "./pages/Analytics";
 import Profile from "./pages/Profile";
 import HeroPage from "./pages/HeroPage";
+import EnterConsole from "./pages/EnterConsole";
+import FraudSpikes from "./pages/FraudSpikes";
 
 /**
- * TrustLens AI — application routes
+ * TrustLens — application routes
  *
  *  /                  Login          (public)
  *  /signup            Sign Up        (public)
+ *  /forgot-password   Request a reset email (public)
+ *  /reset-password    Choose a new password  (public, from the emailed link)
+ *  /entering          Post-login entry sequence → /dashboard
  *  /dashboard         Dashboard      (protected)
  *  /transaction-check Transaction Check
  *  /fraud-result      Fraud Result
  *  /history           Transaction History
  *  /analytics         Risk Analytics
+ *  /fraud-spikes      Fraud-spike detector
  *  /profile           Profile / Settings
  */
 export default function App() {
@@ -36,6 +44,11 @@ export default function App() {
           <Route  path="/" element={<HeroPage/>} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+
+          {/* Post-login hand-off animation (guards auth itself) */}
+          <Route path="/entering" element={<EnterConsole />} />
 
           {/* Protected app shell */}
           <Route element={<DashboardLayout />}>
@@ -44,6 +57,7 @@ export default function App() {
             <Route path="/fraud-result" element={<FraudResult />} />
             <Route path="/history" element={<TransactionHistory />} />
             <Route path="/analytics" element={<Analytics />} />
+            <Route path="/fraud-spikes" element={<FraudSpikes />} />
             <Route path="/profile" element={<Profile />} />
           </Route>
 

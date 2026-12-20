@@ -6,6 +6,8 @@ import {
   Clock,
   Download,
   History,
+  Ban,
+  Bell,
   Info,
   ScanSearch,
   ShieldAlert,
@@ -16,6 +18,7 @@ import RiskScore from "../components/RiskScore";
 import RiskBadge from "../components/RiskBadge";
 import Button from "../components/Button";
 import ChartCard, { ChartTooltip } from "../components/ChartCard";
+import { SpotlightLayer } from "../components/PointerField";
 import { cn } from "../utils/cn";
 import { formatDateTime } from "../utils/format";
 
@@ -43,7 +46,9 @@ const VERDICT_THEME = {
   },
 };
 
-const BAR_COLOR = (impact) => (impact >= 18 ? "#f43f5e" : impact >= 10 ? "#f59e0b" : "#a3e635");
+// impact = this factor's share (%) of the model's total attribution; direction says which way it pushed.
+const BAR_COLOR = (f) =>
+  f.direction === "down" ? "#a3e635" : f.impact >= 25 ? "#f43f5e" : f.impact >= 12 ? "#f59e0b" : "#fbbf24";
 
 export default function FraudResult() {
   const navigate = useNavigate();
@@ -79,6 +84,7 @@ export default function FraudResult() {
     <div className="flex flex-col gap-5">
       {/* ---------------- Verdict banner ---------------- */}
       <section className={cn("glass-card animate-fade-up border p-5 lg:p-6", theme.wrap)}>
+        <SpotlightLayer />
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-4">
             <div className={cn("flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl", theme.iconCls)}>
@@ -88,6 +94,11 @@ export default function FraudResult() {
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className={cn("text-2xl font-bold", theme.title)}>{result.verdict}</h2>
                 <RiskBadge value={result.riskLevel} size="md" />
+                {result.autoBlocked && (
+                  <span className="inline-flex items-center gap-1.5 rounded-[3px] border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 font-mono text-xs font-semibold text-rose-300">
+                    <Ban className="h-3.5 w-3.5" /> AUTO-BLOCKED
+                  </span>
+                )}
               </div>
               <p className="mt-1 break-all font-mono text-xs text-slate-400">{result.transactionId}</p>
               <p className="mt-2 max-w-xl text-sm text-slate-300">{recommendedAction}</p>
@@ -118,9 +129,9 @@ export default function FraudResult() {
               />
             </div>
             <div className="flex justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              <span>Low 0–39</span>
-              <span>Medium 40–69</span>
-              <span>High 70–100</span>
+              <span>Low 0–29</span>
+              <span>Medium 30–59</span>
+              <span>High 60–100</span>
             </div>
           </div>
 
@@ -158,7 +169,7 @@ export default function FraudResult() {
             {[result.modelVersion && `Model ${result.modelVersion}`,
               result.evaluatedAt && formatDateTime(result.evaluatedAt)]
               .filter(Boolean)
-              .join(" · ") || "Result returned by the TrustLens AI backend"}
+              .join(" · ") || "Result returned by the TrustLens backend"}
           </p>
         </ChartCard>
 
@@ -188,11 +199,13 @@ export default function FraudResult() {
                 <span
                   className={cn(
                     "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold",
-                    r.impact >= 18
-                      ? "bg-rose-500/15 text-rose-300"
-                      : r.impact >= 10
-                        ? "bg-amber-500/15 text-amber-300"
-                        : "bg-lime-400/15 text-lime-400"
+                    r.direction === "down"
+                      ? "bg-lime-400/15 text-lime-400"
+                      : r.impact >= 25
+                        ? "bg-rose-500/15 text-rose-300"
+                        : r.impact >= 12
+                          ? "bg-amber-500/15 text-amber-300"
+                          : "bg-amber-500/10 text-amber-200"
                   )}
                 >
                   {i + 1}
@@ -201,8 +214,13 @@ export default function FraudResult() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-semibold text-slate-100">{r.title}</p>
                     {r.impact > 0 && (
-                      <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-slate-300">
-                        +{r.impact} pts
+                      <span
+                        className={cn(
+                          "rounded-md px-2 py-0.5 text-[10px] font-semibold",
+                          r.direction === "down" ? "bg-lime-400/10 text-lime-300" : "bg-white/[0.06] text-slate-300"
+                        )}
+                      >
+                        {r.direction === "down" ? "↓ lowers risk" : "↑ raises risk"} · {r.impact}%
                       </span>
                     )}
                   </div>
@@ -231,9 +249,9 @@ export default function FraudResult() {
                   axisLine={false}
                 />
                 <Tooltip content={<ChartTooltip />} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
-                <Bar dataKey="impact" name="Risk contribution" radius={[0, 6, 6, 0]} maxBarSize={16}>
+                <Bar dataKey="impact" name="Share of model reasoning (%)" radius={[0, 6, 6, 0]} maxBarSize={16}>
                   {result.factors.map((f) => (
-                    <Cell key={f.label} fill={BAR_COLOR(f.impact)} />
+                    <Cell key={f.label} fill={BAR_COLOR(f)} />
                   ))}
                 </Bar>
               </BarChart>
@@ -281,13 +299,20 @@ export default function FraudResult() {
         <ChartCard title="Warning Indicators" subtitle="Automated compliance signals">
           {result.warnings.length ? (
             <ul className="space-y-2.5">
-              {result.warnings.map((w) => (
+              {result.warnings.map((w, i) => (
                 <li
-                  key={w}
+                  key={`${w}-${i}`}
                   className="flex gap-2.5 rounded-xl border border-rose-500/20 bg-rose-500/[0.07] p-3 text-xs leading-relaxed text-rose-200"
                 >
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-                  {w}
+                  <span>
+                    {result.triggeredRules[i] && (
+                      <b className="mb-0.5 block font-mono text-[10px] tracking-wider text-rose-300">
+                        {result.triggeredRules[i].rule} · +{result.triggeredRules[i].impact}
+                      </b>
+                    )}
+                    {w}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -296,8 +321,17 @@ export default function FraudResult() {
               <ShieldCheck className="h-7 w-7 text-lime-400" />
               <p className="text-sm font-semibold text-lime-400">No warnings raised</p>
               <p className="text-xs text-lime-300/80">
-                This transaction matches the customer&apos;s normal behaviour.
+                No business rule was triggered by this transaction.
               </p>
+            </div>
+          )}
+
+          {result.alertInfo?.raised && (
+            <div className="mt-4 flex items-start gap-2 rounded-xl border border-cyan-400/25 bg-cyan-400/[0.07] p-3 text-xs text-cyan-200">
+              <Bell className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Alert raised ({result.alertInfo.channels.map((c) => ({ in_app: "in-app", email: "email" })[c] ?? c).join(" · ")}).
+              </span>
             </div>
           )}
 
@@ -310,7 +344,7 @@ export default function FraudResult() {
 
           <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-600">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Risk score, verdict and feature attributions are produced by the TrustLens AI ML service
+            Risk score, verdict and feature attributions are produced by the TrustLens ML service
             and returned by the backend.
           </p>
         </ChartCard>

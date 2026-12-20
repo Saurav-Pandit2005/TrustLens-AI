@@ -12,12 +12,14 @@ import {
   RefreshCw,
   ScanSearch,
   Smartphone,
+  Store,
   Wallet,
 } from "lucide-react";
 import Input, { Checkbox, Select } from "../components/Input";
 import Button from "../components/Button";
 import Loading from "../components/Loading";
 import ChartCard from "../components/ChartCard";
+import { SpotlightLayer } from "../components/PointerField";
 import ErrorState from "../components/ErrorState";
 import {
   DEVICE_TYPES,
@@ -27,12 +29,12 @@ import {
 } from "../constants/transactionOptions";
 import { analyzeTransaction } from "../services/fraudApi";
 import { ERROR_KIND } from "../services/httpClient";
+import { cn } from "../utils/cn";
 
 /**
  * Generate a genuinely unique client-side reference for this submission.
  * Uses crypto.randomUUID (not Math.random) — this is a real identifier for the
  * transaction the user is about to submit, not fabricated application data.
- * The backend may override it with its own ID in the response.
  */
 const genId = () => {
   const uuid =
@@ -42,10 +44,12 @@ const genId = () => {
   return `TXN-${uuid.replace(/-/g, "").slice(0, 10).toUpperCase()}`;
 };
 
-const EMPTY = {
+const freshEmpty = () => ({
   transactionId: genId(),
   amount: "",
   transactionType: "Transfer",
+  merchantCategory: "Retail",
+  merchantName: "",
   accountAge: "",
   location: "Mumbai, IN",
   deviceType: "Mobile App",
@@ -53,17 +57,90 @@ const EMPTY = {
   transactionTime: new Date().toTimeString().slice(0, 5),
   transactionCount: "",
   previousAmount: "",
-  merchantCategory: "Retail",
   accountBalance: "",
   ipAddress: "",
   cardPresent: false,
   internationalTransfer: false,
   newRecipient: false,
-};
+  newDevice: false,
+});
+
+/** One-click test templates for rapid analyst / demo verification. */
+const PRESETS = [
+  {
+    id: "low",
+    label: "Safe sample",
+    tone: "border-lime-400/30 text-lime-300 hover:border-lime-400/60 hover:bg-lime-400/10",
+    values: {
+      amount: "2450",
+      transactionType: "Payment",
+      merchantCategory: "Food & Delivery",
+      merchantName: "Swiggy Instamart",
+      accountAge: "42",
+      transactionCount: "2",
+      previousAmount: "1980",
+      accountBalance: "145000",
+      location: "Mumbai, IN",
+      deviceType: "Mobile App",
+      transactionTime: "14:20",
+      ipAddress: "49.36.212.10",
+      cardPresent: false,
+      internationalTransfer: false,
+      newRecipient: false,
+      newDevice: false,
+    },
+  },
+  {
+    id: "medium",
+    label: "Suspicious sample",
+    tone: "border-amber-400/30 text-amber-300 hover:border-amber-400/60 hover:bg-amber-400/10",
+    values: {
+      amount: "95000",
+      transactionType: "Online Purchase",
+      merchantCategory: "Electronics",
+      merchantName: "ElectroHub Global",
+      accountAge: "5",
+      transactionCount: "7",
+      previousAmount: "6500",
+      accountBalance: "110000",
+      location: "Dubai, AE",
+      deviceType: "Web Browser",
+      transactionTime: "01:45",
+      ipAddress: "195.229.241.18",
+      cardPresent: false,
+      internationalTransfer: true,
+      newRecipient: true,
+      newDevice: false,
+    },
+  },
+  {
+    id: "high",
+    label: "High-risk sample",
+    tone: "border-rose-500/35 text-rose-300 hover:border-rose-500/60 hover:bg-rose-500/10",
+    values: {
+      amount: "485000",
+      transactionType: "Crypto Exchange",
+      merchantCategory: "Crypto",
+      merchantName: "BitVault OTC",
+      accountAge: "1",
+      transactionCount: "14",
+      previousAmount: "1200",
+      accountBalance: "500000",
+      location: "Unknown / VPN",
+      deviceType: "API / Bot",
+      transactionTime: "02:30",
+      ipAddress: "185.220.101.42",
+      cardPresent: false,
+      internationalTransfer: true,
+      newRecipient: true,
+      newDevice: true,
+    },
+  },
+];
 
 export default function TransactionCheck() {
   const navigate = useNavigate();
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(freshEmpty);
   const [errors, setErrors] = useState({});
   const [analyzing, setAnalyzing] = useState(false);
   const [submitError, setSubmitError] = useState(null);
@@ -74,16 +151,40 @@ export default function TransactionCheck() {
     setErrors((err) => ({ ...err, [key]: undefined }));
   };
 
-  /* Frontend-only validation */
+  const applyPreset = (preset) => {
+    setForm({
+      ...freshEmpty(),
+      ...preset.values,
+      transactionId: genId(),
+    });
+    setErrors({});
+    setSubmitError(null);
+  };
+
+  /* Frontend validation aligned with backend/ML schema constraints */
   const validate = () => {
     const next = {};
     if (!form.transactionId.trim()) next.transactionId = "Transaction ID is required";
-    if (!form.amount) next.amount = "Amount is required";
-    else if (Number(form.amount) <= 0) next.amount = "Amount must be greater than 0";
+
+    if (form.amount === "") next.amount = "Amount is required";
+    else if (!Number.isFinite(Number(form.amount)) || Number(form.amount) <= 0)
+      next.amount = "Amount must be greater than 0";
+
     if (form.accountAge === "") next.accountAge = "Account age is required";
-    else if (Number(form.accountAge) < 0) next.accountAge = "Cannot be negative";
+    else if (!Number.isFinite(Number(form.accountAge)) || Number(form.accountAge) < 0)
+      next.accountAge = "Cannot be negative";
+
     if (form.transactionCount === "") next.transactionCount = "Enter number of transactions";
+    else if (!Number.isInteger(Number(form.transactionCount)) || Number(form.transactionCount) < 0)
+      next.transactionCount = "Must be a whole number (0 or more)";
+
     if (form.previousAmount === "") next.previousAmount = "Enter previous amount";
+    else if (!Number.isFinite(Number(form.previousAmount)) || Number(form.previousAmount) < 0)
+      next.previousAmount = "Cannot be negative";
+
+    if (form.accountBalance !== "" && Number(form.accountBalance) < 0)
+      next.accountBalance = "Cannot be negative";
+
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -94,22 +195,11 @@ export default function TransactionCheck() {
     if (!validate()) return;
     setAnalyzing(true);
 
-    /**
-     * REAL ML CALL
-     * ------------
-     * POST /api/v1/transactions/analyze
-     *   → FastAPI validates the payload
-     *   → XGBoost model scores it
-     *   → SHAP produces the attributions
-     *   → the result is persisted in PostgreSQL by the backend
-     *   → the real response is rendered on the Fraud Result page.
-     */
     try {
       const result = await analyzeTransaction(form);
       navigate("/fraud-result", { state: { result } });
     } catch (err) {
       setSubmitError(err);
-      // Surface field-level validation errors coming back from FastAPI (422).
       if (err?.kind === ERROR_KIND.VALIDATION && Array.isArray(err.details)) {
         const fieldErrors = {};
         err.details.forEach((d) => {
@@ -124,12 +214,22 @@ export default function TransactionCheck() {
     }
   };
 
+  /* Deterministic rule flags that will trigger in ml-service RuleEngine */
+  const activeFlags = [
+    Number(form.amount) > 200000 && "HIGH_AMOUNT",
+    Number(form.transactionCount) > 8 && "HIGH_FREQUENCY",
+    form.internationalTransfer && "INTERNATIONAL_TRANSFER",
+    form.newRecipient && "NEW_RECIPIENT",
+    form.newDevice && "NEW_DEVICE",
+  ].filter(Boolean);
+
   if (analyzing) {
     return (
       <div className="glass-card animate-fade-up">
+        <SpotlightLayer />
         <Loading
           title="Analyzing transaction…"
-          message={`Sending ${form.transactionId} to the TrustLens AI ML service`}
+          message={`Sending ${form.transactionId} to the TrustLens ML service`}
           steps={[
             "Posting transaction to the backend",
             "Validating the request payload",
@@ -143,8 +243,8 @@ export default function TransactionCheck() {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Intro */}
-      <section className="glass-card animate-fade-up flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between lg:p-6">
+      {/* Intro + quick presets */}
+      <section className="glass-card tl-static-panel animate-fade-up flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between lg:p-6">
         <div className="flex items-start gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-lime-400/15 text-lime-400">
             <BrainCircuit className="h-6 w-6" />
@@ -158,6 +258,23 @@ export default function TransactionCheck() {
               human-readable explanation of every contributing factor.
             </p>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-slate-500">Presets</span>
+          {PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => applyPreset(p)}
+              className={cn(
+                "rounded-[3px] border bg-[#050506]/60 px-2.5 py-1.5 font-mono text-[11px] font-medium transition-colors",
+                p.tone
+              )}
+            >
+              {p.label}
+            </button>
+          ))}
         </div>
       </section>
 
@@ -177,7 +294,12 @@ export default function TransactionCheck() {
       <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <div className="flex flex-col gap-4 xl:col-span-2">
           {/* Core details */}
-          <ChartCard title="Transaction Details" subtitle="Core attributes of the payment">
+          <ChartCard
+            title="Transaction Details"
+            subtitle="Core attributes of the payment"
+            spotlight={false}
+            className="tl-border-hover-only"
+          >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input
                 label="Transaction ID"
@@ -223,6 +345,15 @@ export default function TransactionCheck() {
                 ))}
               </Select>
               <Input
+                label="Merchant Name (optional)"
+                name="merchantName"
+                icon={Store}
+                placeholder="e.g. Amazon Pay, BitVault OTC"
+                value={form.merchantName}
+                onChange={set("merchantName")}
+                containerClassName="sm:col-span-2"
+              />
+              <Input
                 label="Transaction Date"
                 name="transactionDate"
                 type="date"
@@ -237,13 +368,18 @@ export default function TransactionCheck() {
                 icon={CalendarClock}
                 value={form.transactionTime}
                 onChange={set("transactionTime")}
-                hint="Transactions between 00:00–05:00 carry higher risk"
+                hint="Saved with the transaction and used for History and time-of-day analytics"
               />
             </div>
           </ChartCard>
 
           {/* Account & behaviour */}
-          <ChartCard title="Account & Behaviour" subtitle="Historical context used by the model">
+          <ChartCard
+            title="Account & Behaviour"
+            subtitle="Historical context used by the model"
+            spotlight={false}
+            className="tl-border-hover-only"
+          >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input
                 label="Account Age (months)"
@@ -261,6 +397,7 @@ export default function TransactionCheck() {
                 name="transactionCount"
                 type="number"
                 min="0"
+                step="1"
                 icon={CreditCard}
                 placeholder="e.g. 5"
                 value={form.transactionCount}
@@ -287,12 +424,18 @@ export default function TransactionCheck() {
                 placeholder="e.g. 120000"
                 value={form.accountBalance}
                 onChange={set("accountBalance")}
+                error={errors.accountBalance}
               />
             </div>
           </ChartCard>
 
           {/* Device & location */}
-          <ChartCard title="Device & Location" subtitle="Origin fingerprint signals">
+          <ChartCard
+            title="Device & Location"
+            subtitle="Origin fingerprint signals"
+            spotlight={false}
+            className="tl-border-hover-only"
+          >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Select label="Transaction Location" name="location" value={form.location} onChange={set("location")}>
                 {LOCATIONS.map((l) => (
@@ -319,14 +462,15 @@ export default function TransactionCheck() {
               />
             </div>
 
-            <div className="mt-5 grid grid-cols-1 gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-4 sm:grid-cols-3">
-              <Checkbox label="Card physically present" checked={form.cardPresent} onChange={set("cardPresent")} />
+            <div className="mt-5 grid grid-cols-1 gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-4 sm:grid-cols-2">
+              <Checkbox label="New / unrecognized device" checked={form.newDevice} onChange={set("newDevice")} />
+              <Checkbox label="First-time recipient" checked={form.newRecipient} onChange={set("newRecipient")} />
               <Checkbox
                 label="International transfer"
                 checked={form.internationalTransfer}
                 onChange={set("internationalTransfer")}
               />
-              <Checkbox label="First-time recipient" checked={form.newRecipient} onChange={set("newRecipient")} />
+              <Checkbox label="Card physically present" checked={form.cardPresent} onChange={set("cardPresent")} />
             </div>
           </ChartCard>
         </div>
@@ -334,6 +478,7 @@ export default function TransactionCheck() {
         {/* Sidebar summary + submit */}
         <aside className="flex flex-col gap-5 xl:sticky xl:top-24 xl:self-start">
           <div className="glass-card p-5 lg:p-6">
+            <SpotlightLayer />
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <Smartphone className="h-4 w-4 text-lime-400" /> Input Summary
             </h3>
@@ -342,18 +487,37 @@ export default function TransactionCheck() {
                 ["Transaction ID", form.transactionId],
                 ["Amount", form.amount ? `₹${Number(form.amount).toLocaleString("en-IN")}` : "—"],
                 ["Type", form.transactionType],
+                ["Merchant", form.merchantName || form.merchantCategory],
                 ["Location", form.location],
                 ["Device", form.deviceType],
                 ["Time", form.transactionTime || "—"],
-                ["Account age", form.accountAge ? `${form.accountAge} months` : "—"],
-                ["24 h count", form.transactionCount || "—"],
+                ["Account age", form.accountAge !== "" ? `${form.accountAge} months` : "—"],
+                ["24 h count", form.transactionCount !== "" ? form.transactionCount : "—"],
               ].map(([k, v]) => (
                 <div key={k} className="flex items-start justify-between gap-3 py-2.5 first:pt-0">
                   <dt className="text-slate-500">{k}</dt>
-                  <dd className="truncate text-right font-medium text-slate-200">{v}</dd>
+                  <dd className="truncate text-right font-mono font-medium text-slate-200">{v}</dd>
                 </div>
               ))}
             </dl>
+
+            {activeFlags.length > 0 && (
+              <div className="mt-3 border-t border-white/[0.06] pt-3">
+                <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.12em] text-slate-500">
+                  Active rule signals
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeFlags.map((flag) => (
+                    <span
+                      key={flag}
+                      className="rounded-[3px] border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 font-mono text-[10px] text-amber-300"
+                    >
+                      {flag}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <Button
               type="submit"
@@ -372,7 +536,7 @@ export default function TransactionCheck() {
               className="mt-2 w-full"
               disabled={analyzing}
               onClick={() => {
-                setForm({ ...EMPTY, transactionId: genId() });
+                setForm(freshEmpty());
                 setErrors({});
                 setSubmitError(null);
               }}
@@ -388,6 +552,7 @@ export default function TransactionCheck() {
           </div>
 
           <div className="glass-card p-5 lg:p-6">
+            <SpotlightLayer />
             <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
               <Info className="h-4 w-4 text-lime-400" /> How scoring works
             </h3>
@@ -407,7 +572,7 @@ export default function TransactionCheck() {
               ))}
             </ol>
             <p className="mt-4 rounded-lg border border-lime-400/20 bg-lime-400/[0.07] px-3.5 py-2.5 text-[11px] leading-relaxed text-lime-400">
-              Live mode: every prediction is produced by the TrustLens AI backend and its trained
+              Live mode: every prediction is produced by the TrustLens backend and its trained
               model. No results are generated in the browser.
             </p>
           </div>

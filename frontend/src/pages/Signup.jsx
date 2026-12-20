@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Check, Eye, EyeOff, Lock, Mail, User, AlertCircle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import Logo from "../components/Logo";
+import Backdrop from "../components/Backdrop";
 import { markIntroSeen } from "./HeroPage";
 import "../styles/auth.css";
 
@@ -78,7 +79,7 @@ export default function Signup() {
     setLoading(true);
     try {
       await signup(form);
-      navigate("/dashboard", { replace: true });
+      navigate("/entering", { replace: true });
     } catch (err) {
       setNotice(err?.message ?? "Unable to create the account. Please try again.");
     } finally {
@@ -90,6 +91,8 @@ export default function Signup() {
 
   return (
     <div className="auth-page">
+      <Backdrop intensity="full" />
+
       {/* Back to Home — outside the card */}
       <Link to="/" state={{ skipIntro: true }} className="auth-back-btn">
         <ArrowLeft size={15} />
@@ -97,6 +100,13 @@ export default function Signup() {
       </Link>
 
       <div className="auth-container">
+        <span className="auth-frame" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+        <p className="auth-kicker">CONFIDENTIAL · NEW ANALYST</p>
 
         {/* Logo */}
         <div className="auth-logo">
@@ -105,7 +115,7 @@ export default function Signup() {
 
         {/* Heading */}
         <h1 className="auth-heading">Create your account</h1>
-        <p className="auth-subheading">Start protecting transactions with TrustLens AI</p>
+        <p className="auth-subheading">Start protecting transactions with TrustLens</p>
 
         {/* Error Notice */}
         {notice && (
@@ -260,6 +270,8 @@ export default function Signup() {
           Already have an account?{" "}
           <Link to="/login" className="auth-switch-link">Log in</Link>
         </p>
+
+        <p className="auth-foot">ENCRYPTED SESSION · AUDIT ENFORCED</p>
       </div>
     </div>
   );

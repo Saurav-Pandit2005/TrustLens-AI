@@ -2,8 +2,8 @@
  * Static UI form options for the Transaction Check page.
  *
  * These are INPUT CHOICES the user picks from — not fabricated application
- * data. They must stay aligned with the values your FastAPI/Pydantic schema
- * accepts. If the backend exposes an options/metadata endpoint, replace these
+ * data. They are free-text on the backend, so keep them aligned with what the
+ * analytics charts group by. If the backend exposes an options endpoint, replace these
  * with a fetch; nothing else in the app needs to change.
  */
 
@@ -44,7 +44,7 @@ export const MERCHANT_CATEGORIES = [
 ];
 
 /** Filter options used by the Transaction History page. */
-export const STATUS_FILTERS = ["All", "Safe", "Suspicious", "Fraud"];
+export const STATUS_FILTERS = ["All", "Safe", "Suspicious", "Fraud", "Blocked"];
 export const RISK_LEVEL_FILTERS = ["All", "Low", "Medium", "High"];
 export const DATE_RANGE_FILTERS = [
   { label: "All time", value: "all" },

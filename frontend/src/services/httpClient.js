@@ -1,13 +1,13 @@
 /**
  * ---------------------------------------------------------------------------
- * TrustLens AI — HTTP client
+ * TrustLens — HTTP client
  * ---------------------------------------------------------------------------
- * Thin fetch wrapper around the real FastAPI backend.
+ * Thin fetch wrapper around the real TrustLens (Express) backend.
  *
  * Guarantees:
  *   • never returns fabricated data — a failure always throws an ApiError
  *   • distinguishes network failure / timeout / HTTP error / validation error
- *   • surfaces FastAPI's error shapes ({detail: "..."} and 422 {detail:[...]})
+ *   • surfaces the backend's error shape ({detail: "..."})
  * ---------------------------------------------------------------------------
  */
 
@@ -40,12 +40,12 @@ export class ApiError extends Error {
   }
 }
 
-/** Turn a FastAPI error body into a readable message. */
+/** Turn an error body into a readable message. */
 function extractMessage(body, status) {
   if (!body) return `Request failed with status ${status}`;
   const { detail } = body;
 
-  // FastAPI 422: detail is an array of {loc, msg, type}
+  // Validation errors may arrive as an array of {loc, msg, type}
   if (Array.isArray(detail)) {
     return detail
       .map((d) => {
@@ -73,7 +73,14 @@ function kindFromStatus(status) {
  * @param {string} path   endpoint path from ENDPOINTS
  * @param {object} options  { method, body, signal, timeout, headers }
  */
-export async function request(path, { method = "GET", body, headers, signal, timeout } = {}) {
+export const UNAUTHORIZED_EVENT = "trustlens:unauthorized";
+
+/**
+ * @param {object} options
+ *   auth        false for public endpoints (login, register, reset…): no token is sent and a 401 is just an error
+ *   background  true for polling calls: they must not count as user activity (idle sign-out)
+ */
+export async function request(path, { method = "GET", body, headers, signal, timeout, auth = true, background = false } = {}) {
   const url = apiUrl(path);
   const controller = new AbortController();
   const timeoutMs = timeout ?? REQUEST_TIMEOUT_MS;
@@ -92,7 +99,8 @@ export async function request(path, { method = "GET", body, headers, signal, tim
       headers: {
         Accept: "application/json",
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(() => {
+        ...(background ? { "X-Background": "1" } : {}),
+        ...(!auth ? {} : (() => {
           try {
             const raw = localStorage.getItem("trustlens.session");
             const session = raw ? JSON.parse(raw) : null;
@@ -103,7 +111,7 @@ export async function request(path, { method = "GET", body, headers, signal, tim
           } catch {
             return {};
           }
-        })(),
+        })()),
         ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -113,13 +121,13 @@ export async function request(path, { method = "GET", body, headers, signal, tim
     clearTimeout(timer);
     if (controller.signal.aborted) {
       throw new ApiError(
-        `The request to the TrustLens AI backend timed out after ${Math.round(timeoutMs / 1000)}s.`,
+        `The request to the TrustLens backend timed out after ${Math.round(timeoutMs / 1000)}s.`,
         { kind: ERROR_KIND.TIMEOUT, url }
       );
     }
     // TypeError from fetch === connection refused / CORS blocked / offline
     throw new ApiError(
-      `Unable to connect to TrustLens AI backend at ${API_BASE_URL}.`,
+      `Unable to connect to TrustLens backend at ${API_BASE_URL}.`,
       { kind: ERROR_KIND.NETWORK, url, details: err?.message }
     );
   } finally {
@@ -145,6 +153,10 @@ export async function request(path, { method = "GET", body, headers, signal, tim
   }
 
   if (!response.ok) {
+    // The server ended this login (expired, revoked, idle timeout): tell the app to sign out.
+    if (response.status === 401 && auth) {
+      window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT, { detail: { message: extractMessage(payload, 401) } }));
+    }
     throw new ApiError(extractMessage(payload, response.status), {
       kind: kindFromStatus(response.status),
       status: response.status,
@@ -160,5 +172,6 @@ export const get = (path, options) => request(path, { ...options, method: "GET" 
 export const post = (path, body, options) => request(path, { ...options, method: "POST", body });
 export const put = (path, body, options) => request(path, { ...options, method: "PUT", body });
 export const patch = (path, body, options) => request(path, { ...options, method: "PATCH", body });
+export const del = (path, options) => request(path, { ...options, method: "DELETE" });
 
-export default { request, get, post, put, patch, ApiError, ERROR_KIND };
+export default { request, get, post, put, patch, del, ApiError, ERROR_KIND };

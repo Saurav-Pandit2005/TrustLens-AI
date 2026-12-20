@@ -1,4 +1,5 @@
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
+import { SpotlightLayer } from "./PointerField";
 import { cn } from "../utils/cn";
 
 const TONES = {
@@ -37,6 +38,7 @@ export default function StatCard({
 
   return (
     <div className={cn("glass-card group overflow-hidden p-5 transition-transform duration-300 hover:-translate-y-0.5", className)}>
+      <SpotlightLayer />
       <div
         className={cn(
           "pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-gradient-to-br to-transparent blur-2xl",
@@ -45,10 +47,10 @@ export default function StatCard({
       />
       <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <p className="truncate font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-slate-400">
             {label}
           </p>
-          <p className="mt-2 text-2xl font-bold text-white lg:text-[28px]">{value}</p>
+          <p className="mt-2 font-mono text-2xl font-semibold text-white lg:text-[28px]">{value}</p>
         </div>
         {Icon && (
           <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", t.icon)}>

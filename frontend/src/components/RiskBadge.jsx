@@ -31,15 +31,15 @@ export default function RiskBadge({ value, type = "risk", className, size = "sm"
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border font-semibold whitespace-nowrap",
-        size === "sm" ? "px-2.5 py-1 text-[11px]" : "px-3.5 py-1.5 text-xs",
+        "inline-flex items-center gap-1.5 rounded-[3px] border font-mono font-medium whitespace-nowrap",
+        size === "sm" ? "px-2 py-1 text-[11px]" : "px-3 py-1.5 text-xs",
         styles ?? "border-white/15 bg-white/5 text-slate-300",
         className
       )}
     >
       <span className={cn("h-1.5 w-1.5 rounded-full", DOTS[value] ?? "bg-slate-400")} />
       {value}
-      {type === "risk" && " Risk"}
+      {type === "risk" && " risk"}
     </span>
   );
 }
