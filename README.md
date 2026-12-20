@@ -313,8 +313,6 @@ python -m ml.train_model
 
 **Built by [Saurav Pandit](https://github.com/Saurav-Pandit2005)**
 
-[Portfolio](https://saurav-portfolio-eosin.vercel.app) · [LinkedIn](https://www.linkedin.com/in/saurav2005)
-
 ---
 
 <div align="center">
