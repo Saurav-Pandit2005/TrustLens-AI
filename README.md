@@ -16,10 +16,10 @@ Analyze financial transactions, understand the factors behind fraud predictions,
 
 <!-- Replace YOUR_LIVE_DEMO_URL with the deployed frontend URL. -->
 <a href="https://trustlens-ai-x.vercel.app">
-  <img src="https://img.shields.io/badge/Live-Demo-3B82F6?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Demo"/>
+  <img src="https://img.shields.io/badge/Live-TrustLens AI-3B82F6?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Demo"/>
 </a>
 <a href="https://github.com/Saurav-Pandit2005/TrustLens-AI">
-  <img src="https://img.shields.io/badge/GitHub-Repository-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Repository"/>
+  <img src="https://img.shields.io/badge/GitHub-TrustLens AI-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Repository"/>
 </a>
 
 </div>
