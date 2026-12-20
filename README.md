@@ -15,7 +15,7 @@ Analyze financial transactions, understand the factors behind fraud predictions,
 ![SHAP](https://img.shields.io/badge/SHAP-Explainable%20AI-2563EB)
 
 <!-- Replace YOUR_LIVE_DEMO_URL with the deployed frontend URL. -->
-<a href="YOUR_LIVE_DEMO_URL">
+<a href="https://trustlens-ai-x.vercel.app">
   <img src="https://img.shields.io/badge/Live-Demo-3B82F6?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Demo"/>
 </a>
 <a href="https://github.com/Saurav-Pandit2005/TrustLens-AI">
